@@ -227,6 +227,7 @@ class MainWindow(QMainWindow):
         self.task = None
         self.res = {}
         self.rom_ok = False
+        self.rom_lang = "en"
         self.stage_order = []
         self.stage_done = set()
         self.cur_stage = None
@@ -531,6 +532,10 @@ class MainWindow(QMainWindow):
         v = self.setting("cpu", "low")
         return v if v in ("low", "normal", "high") else "low"
 
+    def lang_pref(self):
+        v = self.setting("lang", "auto")
+        return v if v in ("auto", "en", "es") else "auto"
+
     def install_dir(self):
         return self.setting("dir") or self.builder.default_dir()
 
@@ -546,7 +551,7 @@ class MainWindow(QMainWindow):
         dlg = SettingsDialog(self)
         if dlg.exec():
             save_settings(dlg.values())
-            self.update_state()
+            self.check_rom()
 
     def open_help(self, find=None):
         HelpDialog(self, find).exec()
@@ -629,19 +634,36 @@ class MainWindow(QMainWindow):
 
     def check_rom(self):
         p = self.rom_edit.text().strip()
+        pref = self.lang_pref()
         if not p:
             self.rom_ok = False
+            self.rom_lang = "en"
             have = bool(self.builder.repo) and self.builder.have_assets()
-            if have:
+            if pref == "es":
+                self.set_msg(self.rom_text, "Select your clean Spanish Pokemon Emerald (BPES) ROM to build in Spanish.")
+            elif have:
                 self.set_msg(self.rom_text, "The game files of an earlier build were found, so the ROM is not needed again.", True)
             else:
                 self.rom_text.setText("")
         else:
             v = validate_rom(p)
-            self.rom_ok = v["ok"]
+            self.rom_lang = v.get("lang", "en") if v["ok"] else "en"
             if v["ok"]:
-                self.set_msg(self.rom_text, "Pokemon Emerald found (%s)." % LANG.get(v["code"][3:4], v["code"]), True)
+                region = LANG.get(v["code"][3:4], v["code"])
+                if pref == "es" and self.rom_lang != "es":
+                    self.rom_ok = False
+                    self.set_msg(self.rom_text, "Pokemon Emerald (%s) found, but Spanish builds require the clean Spain BPES ROM (or change Game language in Settings)." % region)
+                elif self.rom_lang == "es" and pref in ("auto", "es"):
+                    self.rom_ok = True
+                    self.set_msg(self.rom_text, "Pokemon Emerald found (Spanish - will build in Spanish).", True)
+                elif self.rom_lang == "es" and pref == "en":
+                    self.rom_ok = True
+                    self.set_msg(self.rom_text, "Pokemon Emerald found (Spanish - will build in English).", True)
+                else:
+                    self.rom_ok = True
+                    self.set_msg(self.rom_text, "Pokemon Emerald found (%s)." % region, True)
             else:
+                self.rom_ok = False
                 self.set_msg(self.rom_text, v["message"])
         self.update_state()
 
@@ -685,7 +707,8 @@ class MainWindow(QMainWindow):
         self.problem_text.setText(problem)
         self.problem_text.setStyleSheet("color:%s" % ("#000000" if self.source_busy else "#A00000"))      # waiting is not an error
         dir_ok, _ = self.dir_valid()
-        ready = (bool(self.builder.repo) and not self.source_busy and not self.blockers and (have_files or self.rom_ok)
+        rom_ready = self.rom_ok if self.lang_pref() == "es" else (have_files or self.rom_ok)
+        ready = (bool(self.builder.repo) and not self.source_busy and not self.blockers and rom_ready
                  and dir_ok and self.consent.isChecked())
         self.build_btn.setEnabled(ready and not busy)
 
@@ -695,7 +718,8 @@ class MainWindow(QMainWindow):
         target = "windows" if self.builder.host["kind"] == "windows" else "linux32"
         return {"targets": [target], "rom": self.rom_edit.text().strip(), "dir": self.dir_edit.text().strip(), "jobs": jobs,
                 "low_priority": low, "run_test": bool(self.setting("run_test", False)),
-                "container": self.setting("container", "emerald-build")}
+                "container": self.setting("container", "emerald-build"),
+                "lang": self.lang_pref()}
 
     def start_build(self):
         opts = self.build_opts()
@@ -732,7 +756,7 @@ class MainWindow(QMainWindow):
         self.pct = 0
         self.log.clear()
         self.fail_box.hide()
-        self.prog_title.setText("Building Bravely Emerald")
+        self.prog_title.setText("Building Bravely Emerald (Spanish)" if meta.get("lang") == "es" else "Building Bravely Emerald")
         self.prog_step.setText(STEP_TEXT["prereq"])
         self.set_progress()
         for b, on in ((self.cancel_btn, True), (self.retry_btn, False), (self.back_btn, False)):

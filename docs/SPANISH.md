@@ -30,7 +30,15 @@ Get-FileHash -Algorithm SHA1 C:\path\to\esmeralda_bpes.gba
 
 ## Building
 
-### Linux / Steam Deck
+### Builder GUI (Easiest — Windows, Linux & Steam Deck)
+
+1. Open **Bravely Emerald Builder**, select your ROM, pick an install folder, tick the downloads consent box, and click **Build**.
+2. By default, **Settings → Game language** is set to **Auto (match ROM)**:
+   - Selecting a clean Spanish Pokémon Esmeralda (`BPES`) ROM automatically builds the game in **Spanish** (the status line confirms `Pokemon Emerald found (Spanish - will build in Spanish).`).
+   - Selecting a USA/Europe (`BPEE`) or any other Emerald ROM builds in **English**.
+3. You can also open **Settings → Game language** to force **English** (even with a Spanish ROM) or **Spanish (BPES)** explicitly.
+
+### Linux / Steam Deck (CLI)
 
 ```bash
 # English (default, unchanged)
@@ -86,9 +94,8 @@ Language is selected at **compile time**, so English is never replaced and both 
 
 ## Current Limitations
 
-- **GUI Builder selector:** `--lang en|es|auto` is wired in `CMakeLists.txt`, the build/package scripts, and `tools/builder/cli.py`, but the language picker in `tools/builder/ui/main_window.py` is not implemented yet.
 - **Windows verification:** the Trainer Hill floor blobs use portable `INCBIN_U32` (replacing Emerald 3DS's ELF-only `__asm__`), and `tools/windows/{build,package}.sh` pass `bash -n`, but the Windows MSYS2 Spanish build has not yet been compiled or run on real Windows hardware.
-- **Playthrough coverage:** in-engine title/HD-2D startup (`Language: es`, shaders, VRAM art) and automated non-ROM tests were verified; a full playthrough covering classic and New UI (`ui_v2`) text widths, Battle Frontier/Trainer Hill, contests, and credits is still pending.
+- **Playthrough coverage:** in-engine title/HD-2D startup (`Language: es`, shaders, VRAM art), early overworld/follower dialog, 3D wild battles (`PS`, `Nv`, trailing `salvaje` suffix), and automated non-ROM tests were verified; a full playthrough covering New UI (`ui_v2`) text widths, Battle Frontier/Trainer Hill, contests, and credits is still pending.
 - **54 unmapped source texts:** inherited from Emerald 3DS's `spanish.json.gz` manifest (`unmapped_source_texts`); some unused/debug or port-added strings may still appear in English.
 
 ## Automated Tests (No ROM Required)

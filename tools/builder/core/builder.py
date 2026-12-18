@@ -371,7 +371,8 @@ class Builder:
             raise ValueError("Language must be 'en', 'es', or 'auto'.")
         rom = ""
         rom_info = None
-        need_rom = not self.probe.assets() or opts.get("force_assets") or lang_opt == "es"
+        need_assets = not self.probe.assets() or bool(opts.get("force_assets"))
+        need_rom = need_assets or lang_opt == "es"
         if need_rom or (lang_opt == "auto" and opts.get("rom")):
             rom = clean_path(opts.get("rom", ""), "ROM path", no_space=False)
             rom_info = validate_rom(rom)
@@ -387,10 +388,10 @@ class Builder:
         if problem:
             raise ValueError(problem)
         if target == "windows":
-            return self._plan_windows(rom, jobs, low, opts, lang=lang)
+            return self._plan_windows(rom, jobs, low, opts, lang=lang, need_assets=need_assets)
         return self._plan_linux(rom, jobs, low, opts, lang=lang)
 
-    def _plan_windows(self, rom, jobs, low, opts, lang="en"):
+    def _plan_windows(self, rom, jobs, low, opts, lang="en", need_assets=True):
         if not self.dry_run:
             blockers = [c for c in (self.last_checks or self.checks()) if c["blocking"]]
             if blockers:
@@ -420,7 +421,7 @@ class Builder:
             (r"=== Configuring CMake", "compile"), (r"=== Building pokeemerald\.exe", "compile"),
             (r"Linking (C|CXX) executable|\bld\b.*pokeemerald\.exe", "link"),
         ]
-        if rom:
+        if need_assets and rom:
             fetch = 'cd "$(cygpath -u "$1")" && FETCH_NO_CONVERT=1 bash ./tools/fetch_assets.sh "$(cygpath -u "$2")"'
             a, e = self.msys_cmd(fetch, [self.repo, rom], "MINGW64")
             steps.append(Step("Game files, pass 1 (checks the ROM, downloads the files; stops at the port's files, as documented)", "files", a, e,

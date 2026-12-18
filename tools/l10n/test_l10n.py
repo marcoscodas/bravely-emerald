@@ -18,10 +18,12 @@ import gzip
 import hashlib
 import json
 import os
+import py_compile
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools" / "l10n"))
@@ -29,6 +31,7 @@ sys.path.insert(0, str(ROOT / "tools" / "builder"))
 
 import locale_lists  # noqa: E402
 import stage_spanish  # noqa: E402
+from core.builder import Builder  # noqa: E402
 from core.validate import validate_rom  # noqa: E402
 
 VALID_KINDS = {"c", "asm", "u32", "u16s", "u16array", "u8rows22", "u16rows10", "bard"}
@@ -149,6 +152,72 @@ class TestRomValidationAndRejection(unittest.TestCase):
             self.assertTrue(res["ok"])
             self.assertEqual(res["code"], "BPES")
             self.assertIn("lang", res)
+
+
+class TestBuilderLanguagePlanning(unittest.TestCase):
+    def test_gui_modules_compile_cleanly(self) -> None:
+        for rel in ("tools/builder/ui/dialogs.py", "tools/builder/ui/main_window.py"):
+            py_compile.compile(str(ROOT / rel), doraise=True)
+
+    def test_linux_plan_auto_detects_bpes_and_respects_en_override(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            rom = Path(td) / "es.gba"
+            rom.write_bytes(b"\0" * 16)
+            out_dir = Path(td) / "out"
+            bpes_ok = {"ok": True, "code": "BPES", "lang": "es", "sha1_match": True, "message": "ok"}
+            with mock.patch.dict(os.environ, {"BRAVELY_FAKE_HOST": "steamos"}):
+                b = Builder(str(ROOT), dry_run=True)
+                with mock.patch("core.builder.validate_rom", return_value=bpes_ok):
+                    label, _, steps, meta = b.plan_build({
+                        "targets": ["linux32"], "jobs": 2, "rom": str(rom), "dir": str(out_dir), "lang": "auto",
+                    })
+                    self.assertIn("Spanish", label)
+                    self.assertEqual(meta["lang"], "es")
+                    self.assertIn("--lang", steps[0].argv)
+                    self.assertEqual(steps[0].argv[steps[0].argv.index("--lang") + 1], "es")
+
+                    label_en, _, steps_en, meta_en = b.plan_build({
+                        "targets": ["linux32"], "jobs": 2, "rom": str(rom), "dir": str(out_dir), "lang": "en",
+                    })
+                    self.assertNotIn("Spanish", label_en)
+                    self.assertEqual(meta_en["lang"], "en")
+                    self.assertNotIn("--lang", steps_en[0].argv)
+
+    def test_windows_plan_spanish_uses_es_flags_and_skips_fetch_when_assets_present(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            rom = Path(td) / "es.gba"
+            rom.write_bytes(b"\0" * 16)
+            out_dir = Path(td) / "out"
+            bpes_ok = {"ok": True, "code": "BPES", "lang": "es", "sha1_match": True, "message": "ok"}
+            with mock.patch.dict(os.environ, {"BRAVELY_FAKE_HOST": "windows"}):
+                b = Builder(str(ROOT), dry_run=True)
+                with mock.patch.object(b.probe, "assets", return_value=True), \
+                        mock.patch.object(b.probe, "msys", return_value=("C:\\msys64", "fake")), \
+                        mock.patch.object(b.probe, "packages_missing", return_value=([], None)), \
+                        mock.patch("core.builder.validate_rom", return_value=bpes_ok):
+                    label, _, steps, meta = b.plan_build({
+                        "targets": ["windows"], "jobs": 2, "rom": str(rom), "dir": str(out_dir), "lang": "auto",
+                    })
+                    self.assertEqual(meta["lang"], "es")
+                    self.assertIn("Spanish", label)
+                    names = [s.name for s in steps]
+                    self.assertIn("tools/windows/build.sh --lang es", names)
+                    self.assertIn("tools/windows/package.sh --lang es", names)
+                    self.assertFalse(any("fetch_assets.sh" in " ".join(s.argv) for s in steps))
+
+    def test_spanish_explicit_rejects_english_rom(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            rom = Path(td) / "en.gba"
+            rom.write_bytes(b"\0" * 16)
+            out_dir = Path(td) / "out"
+            bpee_ok = {"ok": True, "code": "BPEE", "lang": "en", "sha1_match": True, "message": "ok"}
+            with mock.patch.dict(os.environ, {"BRAVELY_FAKE_HOST": "steamos"}):
+                b = Builder(str(ROOT), dry_run=True)
+                with mock.patch("core.builder.validate_rom", return_value=bpee_ok):
+                    with self.assertRaises(ValueError):
+                        b.plan_build({
+                            "targets": ["linux32"], "jobs": 2, "rom": str(rom), "dir": str(out_dir), "lang": "es",
+                        })
 
 
 if __name__ == "__main__":
