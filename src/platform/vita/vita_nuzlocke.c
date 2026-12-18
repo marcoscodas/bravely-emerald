@@ -24,8 +24,13 @@ typedef struct
 
 static const uint8_t sGymLevelCaps[NUZ_GYM_COUNT] = { 15, 19, 24, 29, 31, 33, 42, 46 };
 static const char *const sGymLeaderNames[NUZ_GYM_COUNT + 1] = {
+#if GAME_LANGUAGE == LANGUAGE_SPANISH
+    "PETRA", "MARCIAL", "ERICO", "CANDELA",
+    "NORMAN", "ALANA", "VITO Y LETI", "GALANO", "PLUBIO"
+#else
     "ROXANNE", "BRAWLY", "WATTSON", "FLANNERY",
     "NORMAN", "WINONA", "TATE & LIZA", "JUAN", "WALLACE"
+#endif
 };
 
 static VitaNuzState sNuzState;

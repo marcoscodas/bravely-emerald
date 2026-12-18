@@ -54,7 +54,7 @@ bool VitaShopUI_Render(uint16_t *dst, int32_t pitch)
 
     // Header plate: POKéMON MART & Current Money
     VitaUiPlate_Draw(dst, pitch, &sFullClip, 6, 4, 308, 22, 4, kPlateSage, VITA_PLATE_NORMAL, 0, 0);
-    VitaUiArt_DrawStrAscii(dst, pitch, &sFullClip, VITA_FONT_SMALL, "POKéMON MART", 14, 8, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
+    VitaUiArt_DrawStrAscii(dst, pitch, &sFullClip, VITA_FONT_SMALL, VITA_L10N("POKéMON MART", "TIENDA POKÉMON"), 14, 8, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
 
     char moneyStr[32];
     snprintf(moneyStr, sizeof(moneyStr), "$%u", (uint32_t)GetMoney(&gSaveBlock1Ptr->money));

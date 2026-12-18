@@ -444,7 +444,7 @@ void VitaUiMap_Render(uint16_t *dst, const size_t pitch, const uint8_t blinkPhas
     }
     else
     {
-        snprintf(secAscii, sizeof(secAscii), "HOENN SEA");
+        snprintf(secAscii, sizeof(secAscii), "%s", VITA_L10N("HOENN SEA", "MAR DE HOENN"));
     }
 
     VitaUiArt_DrawStrAscii(dst, pitch, clip, VITA_FONT_SMALL, secAscii, MAP_PANEL_X + 5, MAP_PANEL_Y + 1, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
@@ -458,7 +458,7 @@ void VitaUiMap_Render(uint16_t *dst, const size_t pitch, const uint8_t blinkPhas
     // Lower-left urban / landmark / Fly status box
     const int32_t infoY = MAP_PANEL_Y + 14 + MAP_VIEW_H + 4;
     char coordLine[40];
-    snprintf(coordLine, sizeof(coordLine), "SEC (%d,%d)  ZOOM %s", (int32_t)sCurX, (int32_t)sCurY, sZoom2x ? "2X" : "1X");
+    snprintf(coordLine, sizeof(coordLine), VITA_L10N("SEC (%d,%d)  ZOOM %s", "ZONA (%d,%d)  ZOOM %s"), (int32_t)sCurX, (int32_t)sCurY, sZoom2x ? "2X" : "1X");
     VitaUiArt_DrawStrAscii(dst, pitch, clip, VITA_FONT_SMALL, coordLine, MAP_PANEL_X + 6, infoY, UI_INK_MUTED, VITA_UI_NO_SHADOW);
 
     if (sFlyMode)
@@ -466,10 +466,11 @@ void VitaUiMap_Render(uint16_t *dst, const size_t pitch, const uint8_t blinkPhas
         const bool canFly = VitaGame_CanFlyToMapSec(sec);
 
         char destBuf[36];
-        snprintf(destBuf, sizeof(destBuf), "DEST: %s", secAscii);
+        snprintf(destBuf, sizeof(destBuf), VITA_L10N("DEST: %s", "DEST.: %s"), secAscii);
         VitaUiArt_DrawStrAscii(dst, pitch, clip, VITA_FONT_SMALL, destBuf, MAP_PANEL_X + 6, infoY + 14, canFly ? UI_INK_BLUE : UI_INK_MUTED, VITA_UI_NO_SHADOW);
 
-        const char *const flyTip = canFly ? "LANDING AVAILABLE" : "CANNOT FLY HERE";
+        const char *const flyTip = canFly ? VITA_L10N("LANDING AVAILABLE", "PUEDES VOLAR AQUÍ")
+                                          : VITA_L10N("CANNOT FLY HERE", "NO SE PUEDE VOLAR AQUÍ");
         VitaUiArt_DrawStrAscii(dst, pitch, clip, VITA_FONT_SMALL_NARROW, flyTip, MAP_PANEL_X + 6, infoY + 28, canFly ? UI_INK_DARK : UI_INK_MUTED, VITA_UI_NO_SHADOW);
 
         VitaUiPlate_Draw(
@@ -480,25 +481,30 @@ void VitaUiMap_Render(uint16_t *dst, const size_t pitch, const uint8_t blinkPhas
             blinkPhase, 0);
         VitaUiArt_DrawStrAsciiInPlate(
             dst, pitch, clip, VITA_FONT_SMALL,
-            canFly ? "A: FLY TO DESTINATION" : "UNVISITED / NO LANDING",
+            canFly ? VITA_L10N("A: FLY TO DESTINATION", "A: VOLAR AL DESTINO")
+                   : VITA_L10N("UNVISITED / NO LANDING", "NO VISITADO / SIN VUELO"),
             MAP_PANEL_X + 4, 183, 166, 20, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
     }
     else
     {
         const bool visited = VitaGame_CanFlyToMapSec(sec);
-        const char *statusStr = visited ? "LANDMARK VISITED (FLY OK)" : "SELECT: 2X ZOOM  TRI: WILD";
+        const char *statusStr = visited ? VITA_L10N("LANDMARK VISITED (FLY OK)", "VISITADO (VUELO DISP.)")
+                                        : VITA_L10N("SELECT: 2X ZOOM  TRI: WILD", "SEL: ZOOM 2X  TRI: SALV.");
         VitaUiArt_DrawStrAscii(dst, pitch, clip, VITA_FONT_SMALL, statusStr, MAP_PANEL_X + 6, infoY + 13, UI_INK_DARK, VITA_UI_NO_SHADOW);
         char curLoc[36];
         uint8_t curNameGba[24];
         char curNameAsc[24];
         GetMapNameGeneric(curNameGba, CorrectSpecialMapSecId(gMapHeader.regionMapSectionId));
         VitaUiArt_GbaToAscii(curNameGba, curNameAsc, sizeof(curNameAsc));
-        snprintf(curLoc, sizeof(curLoc), "NOW: %s", curNameAsc);
+        snprintf(curLoc, sizeof(curLoc), VITA_L10N("NOW: %s", "ACTUAL: %s"), curNameAsc);
         VitaUiArt_DrawStrAscii(dst, pitch, clip, VITA_FONT_SMALL, curLoc, MAP_PANEL_X + 6, infoY + 26, UI_INK_BLUE, VITA_UI_NO_SHADOW);
     }
 
     // Right panel: Wild Habitat Encounters (respecting seen/caught flags)
-    static const char *const sTabNames[WILD_TAB_COUNT] = { "LAND", "SURF", "ROCK", "FISH" };
+    static const char *const sTabNames[WILD_TAB_COUNT] = {
+        VITA_L10N("LAND", "HIERB"), VITA_L10N("SURF", "SURF"),
+        VITA_L10N("ROCK", "ROCA"),  VITA_L10N("FISH", "PESCA")
+    };
     for (uint8_t t = 0; t < WILD_TAB_COUNT; t++)
     {
         const bool sel = (sWildTab == t);
@@ -519,7 +525,7 @@ void VitaUiMap_Render(uint16_t *dst, const size_t pitch, const uint8_t blinkPhas
     const int32_t wildCount = GatherWildForSection(sec, sWildTab, wild);
     if (wildCount == 0)
     {
-        VitaUiArt_DrawStrAsciiCenter(dst, pitch, clip, VITA_FONT_SMALL, "NO WILD DATA", 248, 114, UI_INK_MUTED, VITA_UI_NO_SHADOW);
+        VitaUiArt_DrawStrAsciiCenter(dst, pitch, clip, VITA_FONT_SMALL, VITA_L10N("NO WILD DATA", "SIN DATOS SALVAJES"), 248, 114, UI_INK_MUTED, VITA_UI_NO_SHADOW);
         return;
     }
 
@@ -550,12 +556,14 @@ void VitaUiMap_Render(uint16_t *dst, const size_t pitch, const uint8_t blinkPhas
         char lvBuf[28];
         if (sWildTab == WILD_TAB_FISH)
         {
-            static const char *const sRods[3] = { "OLD", "GOOD", "SUPR" };
-            snprintf(lvBuf, sizeof(lvBuf), "%s L%u-%u", sRods[we->rodTier % 3U], we->minLv, we->maxLv);
+            static const char *const sRods[3] = {
+                VITA_L10N("OLD", "VIEJA"), VITA_L10N("GOOD", "BUENA"), VITA_L10N("SUPR", "SÚPER")
+            };
+            snprintf(lvBuf, sizeof(lvBuf), VITA_L10N("%s L%u-%u", "%s N%u-%u"), sRods[we->rodTier % 3U], we->minLv, we->maxLv);
         }
         else
         {
-            snprintf(lvBuf, sizeof(lvBuf), "LV %u-%u", we->minLv, we->maxLv);
+            snprintf(lvBuf, sizeof(lvBuf), VITA_L10N("LV %u-%u", "NV %u-%u"), we->minLv, we->maxLv);
         }
         VitaUiArt_DrawStrAscii(dst, pitch, clip, VITA_FONT_SMALL_NARROW, lvBuf, 218, ry + 12, UI_INK_MUTED, VITA_UI_NO_SHADOW);
 

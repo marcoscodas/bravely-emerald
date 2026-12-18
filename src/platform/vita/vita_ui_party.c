@@ -120,21 +120,21 @@ static void BuildPartyPopup(const int32_t slot)
 
     if (gMain.inBattle)
     {
-        snprintf(sPopup[sPopupCount].label, sizeof(sPopup[0].label), "SWITCH");
+        snprintf(sPopup[sPopupCount].label, sizeof(sPopup[0].label), "%s", VITA_L10N("SWITCH", "CAMBIAR"));
         sPopup[sPopupCount].fieldMove = 0;
         sPopup[sPopupCount++].actionType = 20;
 
-        snprintf(sPopup[sPopupCount].label, sizeof(sPopup[0].label), "SUMMARY");
+        snprintf(sPopup[sPopupCount].label, sizeof(sPopup[0].label), "%s", VITA_L10N("SUMMARY", "DATOS"));
         sPopup[sPopupCount].fieldMove = 0;
         sPopup[sPopupCount++].actionType = 1;
 
-        snprintf(sPopup[sPopupCount].label, sizeof(sPopup[0].label), "CANCEL");
+        snprintf(sPopup[sPopupCount].label, sizeof(sPopup[0].label), "%s", VITA_L10N("CANCEL", "SALIR"));
         sPopup[sPopupCount].fieldMove = 0;
         sPopup[sPopupCount++].actionType = 6;
         return;
     }
 
-    snprintf(sPopup[sPopupCount].label, sizeof(sPopup[0].label), "SUMMARY");
+    snprintf(sPopup[sPopupCount].label, sizeof(sPopup[0].label), "%s", VITA_L10N("SUMMARY", "DATOS"));
     sPopup[sPopupCount].fieldMove = 0;
     sPopup[sPopupCount++].actionType = 1;
 
@@ -154,7 +154,7 @@ static void BuildPartyPopup(const int32_t slot)
 
     if (CalculatePlayerPartyCount() > 1)
     {
-        snprintf(sPopup[sPopupCount].label, sizeof(sPopup[0].label), "SWITCH");
+        snprintf(sPopup[sPopupCount].label, sizeof(sPopup[0].label), "%s", VITA_L10N("SWITCH", "CAMBIAR"));
         sPopup[sPopupCount].fieldMove = 0;
         sPopup[sPopupCount++].actionType = 2;
     }
@@ -164,19 +164,19 @@ static void BuildPartyPopup(const int32_t slot)
         const uint16_t held = (uint16_t)GetMonData(mon, MON_DATA_HELD_ITEM);
         if (held != ITEM_NONE)
         {
-            snprintf(sPopup[sPopupCount].label, sizeof(sPopup[0].label), "TAKE ITEM");
+            snprintf(sPopup[sPopupCount].label, sizeof(sPopup[0].label), "%s", VITA_L10N("TAKE ITEM", "QUITAR OBJ."));
             sPopup[sPopupCount].fieldMove = 0;
             sPopup[sPopupCount++].actionType = 4;
         }
         else
         {
-            snprintf(sPopup[sPopupCount].label, sizeof(sPopup[0].label), "GIVE ITEM");
+            snprintf(sPopup[sPopupCount].label, sizeof(sPopup[0].label), "%s", VITA_L10N("GIVE ITEM", "DAR OBJETO"));
             sPopup[sPopupCount].fieldMove = 0;
             sPopup[sPopupCount++].actionType = 3;
         }
     }
 
-    snprintf(sPopup[sPopupCount].label, sizeof(sPopup[0].label), "CANCEL");
+    snprintf(sPopup[sPopupCount].label, sizeof(sPopup[0].label), "%s", VITA_L10N("CANCEL", "SALIR"));
     sPopup[sPopupCount].fieldMove = 0;
     sPopup[sPopupCount++].actionType = 6;
 }
@@ -200,12 +200,15 @@ bool VitaUiParty_HasActiveModal(void)
 
 static void ConsumePendingItemIfNeeded(const uint16_t item)
 {
-    const uint16_t move = ItemIdToBattleMoveId(item);
-    if (move != MOVE_NONE)
+    if (GetPocketByItemId(item) == POCKET_TM_HM)
     {
-        if (!IsMoveHm(move) && VitaExtras_GetFast(FAST_EXTRA_INFINITE_TMS) == 0)
-            RemoveBagItem(item, 1);
-        return;
+        const uint16_t move = ItemIdToBattleMoveId(item);
+        if (move != MOVE_NONE)
+        {
+            if (!IsMoveHm(move) && VitaExtras_GetFast(FAST_EXTRA_INFINITE_TMS) == 0)
+                RemoveBagItem(item, 1);
+            return;
+        }
     }
     RemoveBagItem(item, 1);
 }
@@ -216,7 +219,7 @@ static void ApplyBagItemToMon(const int32_t slot)
     if (GetMonData(mon, MON_DATA_IS_EGG) != 0)
     {
         PlaySE(SE_FAILURE);
-        VitaUi_ShowToast("CANNOT USE ON EGG");
+        VitaUi_ShowToast(VITA_L10N("CANNOT USE ON EGG", "NO SE PUEDE USAR EN HUEVO"));
         return;
     }
 
@@ -233,28 +236,30 @@ static void ApplyBagItemToMon(const int32_t slot)
         RemoveBagItem(realItem, 1);
         SetMonData(mon, MON_DATA_HELD_ITEM, &realItem);
         PlaySE(SE_SELECT);
-        VitaUi_ShowToast("HELD ITEM EQUIPPED");
+        VitaUi_ShowToast(VITA_L10N("HELD ITEM EQUIPPED", "OBJETO EQUIPADO"));
         sPendingBagItem = ITEM_NONE;
         VitaUI_Open(VITA_UI_SEC_BAG);
         return;
     }
 
     // TM / HM teaching
-    const uint16_t tmMove = ItemIdToBattleMoveId(item);
+    const uint16_t tmMove = (pocket == POCKET_TM_HM) ? ItemIdToBattleMoveId(item) : MOVE_NONE;
     if (pocket == POCKET_TM_HM && tmMove != MOVE_NONE)
     {
         const uint8_t tmIdx = (uint8_t)(item - ITEM_TM01);
         if (!CanMonLearnTMHM(mon, tmIdx) || MonKnowsMove(mon, tmMove))
         {
             PlaySE(SE_FAILURE);
-            VitaUi_ShowToast(MonKnowsMove(mon, tmMove) ? "ALREADY KNOWS MOVE" : "INCOMPATIBLE TM/HM");
+            VitaUi_ShowToast(MonKnowsMove(mon, tmMove)
+                ? VITA_L10N("ALREADY KNOWS MOVE", "YA CONOCE ESE MOV.")
+                : VITA_L10N("INCOMPATIBLE TM/HM", "MT/MO INCOMPATIBLE"));
             return;
         }
         if (GiveMoveToMon(mon, tmMove) != MON_HAS_MAX_MOVES)
         {
             ConsumePendingItemIfNeeded(item);
             PlaySE(SE_SUCCESS);
-            VitaUi_ShowToast("LEARNED NEW MOVE!");
+            VitaUi_ShowToast(VITA_L10N("LEARNED NEW MOVE!", "¡APRENDIÓ EL MOVIMIENTO!"));
             sPendingBagItem = ITEM_NONE;
             VitaUI_Open(VITA_UI_SEC_BAG);
             return;
@@ -273,7 +278,7 @@ static void ApplyBagItemToMon(const int32_t slot)
         if (targetSpecies == SPECIES_NONE)
         {
             PlaySE(SE_FAILURE);
-            VitaUi_ShowToast("IT WOULD HAVE NO EFFECT");
+            VitaUi_ShowToast(VITA_L10N("IT WOULD HAVE NO EFFECT", "NO TENDRÍA NINGÚN EFECTO"));
             return;
         }
         RemoveBagItem(item, 1);
@@ -301,7 +306,7 @@ static void ApplyBagItemToMon(const int32_t slot)
     if (PokemonUseItemEffects(mon, item, (u8)slot, 0, FALSE))
     {
         PlaySE(SE_FAILURE);
-        VitaUi_ShowToast("IT WONT HAVE ANY EFFECT");
+        VitaUi_ShowToast(VITA_L10N("IT WONT HAVE ANY EFFECT", "NO TENDRÁ NINGÚN EFECTO"));
         return;
     }
 
@@ -331,7 +336,7 @@ static void ApplyBagItemToMon(const int32_t slot)
         return;
     }
 
-    VitaUi_ShowToast("ITEM APPLIED!");
+    VitaUi_ShowToast(VITA_L10N("ITEM APPLIED!", "¡OBJETO USADO!"));
     if (!CheckBagHasItem(item, 1))
     {
         sPendingBagItem = ITEM_NONE;
@@ -350,13 +355,13 @@ static void ExecutePopupChoice(void)
         if (isEgg)
         {
             PlaySE(SE_FAILURE);
-            VitaUi_ShowToast("AN EGG CANT BATTLE");
+            VitaUi_ShowToast(VITA_L10N("AN EGG CANT BATTLE", "UN HUEVO NO PUEDE LUCHAR"));
             return;
         }
         if (GetMonData(mon, MON_DATA_HP) == 0)
         {
             PlaySE(SE_FAILURE);
-            VitaUi_ShowToast("POKEMON HAS NO ENERGY");
+            VitaUi_ShowToast(VITA_L10N("POKEMON HAS NO ENERGY", "NO LE QUEDAN ENERGÍAS"));
             return;
         }
         for (u32 b = 0; b < gBattlersCount; b++)
@@ -364,7 +369,7 @@ static void ExecutePopupChoice(void)
             if (GetBattlerSide(b) == B_SIDE_PLAYER && sSlot == gBattlerPartyIndexes[b])
             {
                 PlaySE(SE_FAILURE);
-                VitaUi_ShowToast("ALREADY IN BATTLE");
+                VitaUi_ShowToast(VITA_L10N("ALREADY IN BATTLE", "YA ESTÁ EN COMBATE"));
                 return;
             }
         }
@@ -404,12 +409,12 @@ static void ExecutePopupChoice(void)
             const uint16_t none = ITEM_NONE;
             SetMonData(mon, MON_DATA_HELD_ITEM, &none);
             PlaySE(SE_SELECT);
-            VitaUi_ShowToast("TOOK HELD ITEM");
+            VitaUi_ShowToast(VITA_L10N("TOOK HELD ITEM", "OBJETO RECUPERADO"));
         }
         else
         {
             PlaySE(SE_FAILURE);
-            VitaUi_ShowToast("BAG IS FULL");
+            VitaUi_ShowToast(VITA_L10N("BAG IS FULL", "LA MOCHILA ESTÁ LLENA"));
         }
         sMode = PARTY_MODE_BROWSE;
     }
@@ -422,7 +427,7 @@ static void ExecutePopupChoice(void)
             if (hp <= cost || cost == 0)
             {
                 PlaySE(SE_FAILURE);
-                VitaUi_ShowToast("NOT ENOUGH HP");
+                VitaUi_ShowToast(VITA_L10N("NOT ENOUGH HP", "NO TIENE SUFICIENTES PS"));
                 return;
             }
             sSwitchFrom = sSlot;
@@ -441,7 +446,9 @@ static void ExecutePopupChoice(void)
                 return;
             }
             PlaySE(SE_FAILURE);
-            VitaUi_ShowToast(fail == 1 ? "NEW BADGE REQUIRED" : "CANT FLY FROM HERE");
+            VitaUi_ShowToast(fail == 1
+                ? VITA_L10N("NEW BADGE REQUIRED", "NECESITAS UNA MEDALLA")
+                : VITA_L10N("CANT FLY FROM HERE", "NO PUEDES VOLAR AQUÍ"));
             sMode = PARTY_MODE_BROWSE;
             return;
         }
@@ -452,7 +459,9 @@ static void ExecutePopupChoice(void)
         {
             VitaUI_Open(VITA_UI_SEC_POKEMON);
             PlaySE(SE_FAILURE);
-            VitaUi_ShowToast(fail == 1 ? "NEW BADGE REQUIRED" : "CANT USE THAT HERE");
+            VitaUi_ShowToast(fail == 1
+                ? VITA_L10N("NEW BADGE REQUIRED", "NECESITAS UNA MEDALLA")
+                : VITA_L10N("CANT USE THAT HERE", "NO PUEDES USARLO AQUÍ"));
         }
     }
     else
@@ -515,14 +524,14 @@ bool VitaUiParty_Update(const VitaUiInput *in)
                     if (IsMoveHm(oldMv))
                     {
                         PlaySE(SE_FAILURE);
-                        VitaUi_ShowToast("HM MOVES CANT BE FORGOTTEN");
+                        VitaUi_ShowToast(VITA_L10N("HM MOVES CANT BE FORGOTTEN", "NO PUEDES OLVIDAR UNA MO"));
                         return true;
                     }
                     RemoveMonPPBonus(mon, (u8)sMoveCursor);
                     SetMonMoveSlot(mon, sPendingLearnMove, (u8)sMoveCursor);
                     ConsumePendingItemIfNeeded(sPendingBagItem);
                     PlaySE(SE_SUCCESS);
-                    VitaUi_ShowToast("1, 2, AND POOF! LEARNED!");
+                    VitaUi_ShowToast(VITA_L10N("1, 2, AND POOF! LEARNED!", "1, 2 Y... ¡PUF! ¡APRENDIDO!"));
                 }
                 sPendingLearnMove = MOVE_NONE;
                 sPendingBagItem = ITEM_NONE;
@@ -534,7 +543,7 @@ bool VitaUiParty_Update(const VitaUiInput *in)
             {
                 ConsumePendingItemIfNeeded(sPendingBagItem);
                 PlaySE(SE_USE_ITEM);
-                VitaUi_ShowToast("MOVE PP RESTORED / UP!");
+                VitaUi_ShowToast(VITA_L10N("MOVE PP RESTORED / UP!", "¡PP RESTAURADOS / SUBIDOS!"));
                 sPendingBagItem = ITEM_NONE;
                 sMode = PARTY_MODE_BROWSE;
                 VitaUI_Open(VITA_UI_SEC_BAG);
@@ -542,7 +551,7 @@ bool VitaUiParty_Update(const VitaUiInput *in)
             else
             {
                 PlaySE(SE_FAILURE);
-                VitaUi_ShowToast("NO EFFECT ON THIS MOVE");
+                VitaUi_ShowToast(VITA_L10N("NO EFFECT ON THIS MOVE", "SIN EFECTO EN ESTE MOV."));
             }
             return true;
         }
@@ -787,7 +796,7 @@ bool VitaUiParty_Update(const VitaUiInput *in)
                     SetMonData(src, MON_DATA_HP, &newSrcHp);
                     SetMonData(dst, MON_DATA_HP, &newDstHp);
                     PlaySE(SE_USE_ITEM);
-                    VitaUi_ShowToast("HP SHARED!");
+                    VitaUi_ShowToast(VITA_L10N("HP SHARED!", "¡PS COMPARTIDOS!"));
                     sMode = PARTY_MODE_BROWSE;
                     return true;
                 }
@@ -837,7 +846,7 @@ bool VitaUiParty_Update(const VitaUiInput *in)
             if (GetMonData(&gPlayerParty[gBattlerPartyIndexes[playerBattler]], MON_DATA_HP) == 0)
             {
                 PlaySE(SE_FAILURE);
-                VitaUi_ShowToast("MUST CHOOSE A POKEMON");
+                VitaUi_ShowToast(VITA_L10N("MUST CHOOSE A POKEMON", "DEBES ELEGIR UN POKÉMON"));
                 return true;
             }
 
@@ -858,19 +867,19 @@ static void DrawStatusBadge(uint16_t *dst, const size_t pitch, struct Pokemon *m
     if (hp == 0)
     {
         VitaUiArt_FillRect(dst, pitch, clip, x, y, 20, 9, UI_INK_RED);
-        VitaUiArt_DrawStrAsciiCenter(dst, pitch, clip, VITA_FONT_SMALL_NARROW, "FNT", x + 10, y - 1, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
+        VitaUiArt_DrawStrAsciiCenter(dst, pitch, clip, VITA_FONT_SMALL_NARROW, VITA_L10N("FNT", "DEB"), x + 10, y - 1, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
         return;
     }
     const uint32_t st = GetMonData(mon, MON_DATA_STATUS);
     if (st == 0)
         return;
 
-    const char *lbl = "SLP";
+    const char *lbl = VITA_L10N("SLP", "DOR");
     uint16_t col = UI_INK_MUTED;
-    if (st & STATUS1_PSN_ANY)      { lbl = "PSN"; col = VitaUi_PackRgb565(168, 68, 188); }
+    if (st & STATUS1_PSN_ANY)      { lbl = VITA_L10N("PSN", "ENV"); col = VitaUi_PackRgb565(168, 68, 188); }
     else if (st & STATUS1_PARALYSIS) { lbl = "PAR"; col = UI_HP_YELLOW; }
-    else if (st & STATUS1_BURN)    { lbl = "BRN"; col = UI_INK_RED; }
-    else if (st & STATUS1_FREEZE)  { lbl = "FRZ"; col = VitaUi_PackRgb565(72, 180, 224); }
+    else if (st & STATUS1_BURN)    { lbl = VITA_L10N("BRN", "QUE"); col = UI_INK_RED; }
+    else if (st & STATUS1_FREEZE)  { lbl = VITA_L10N("FRZ", "CON"); col = VitaUi_PackRgb565(72, 180, 224); }
     VitaUiArt_FillRect(dst, pitch, clip, x, y, 20, 9, col);
     VitaUiArt_DrawStrAsciiCenter(dst, pitch, clip, VITA_FONT_SMALL_NARROW, lbl, x + 10, y - 1, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
 }
@@ -892,7 +901,7 @@ static void RenderSummaryView(uint16_t *dst, const size_t pitch, const uint8_t b
     if (isEgg)
     {
         VitaUiArt_DrawMonIcon(dst, pitch, clip, SPECIES_EGG, 0, 25, 58, 2);
-        VitaUiArt_DrawStrAsciiCenter(dst, pitch, clip, VITA_FONT_SMALL, "MYSTERIOUS EGG", 57, 134, UI_INK_DARK, VITA_UI_NO_SHADOW);
+        VitaUiArt_DrawStrAsciiCenter(dst, pitch, clip, VITA_FONT_SMALL, VITA_L10N("MYSTERIOUS EGG", "HUEVO MISTERIOSO"), 57, 134, UI_INK_DARK, VITA_UI_NO_SHADOW);
     }
     else
     {
@@ -900,7 +909,7 @@ static void RenderSummaryView(uint16_t *dst, const size_t pitch, const uint8_t b
         char lvBuf[20];
         const uint8_t gender = GetMonGender(mon);
         const char *gStr = (gender == MON_MALE) ? " M" : ((gender == MON_FEMALE) ? " F" : "");
-        snprintf(lvBuf, sizeof(lvBuf), "LV.%u%s%s", (uint32_t)GetMonData(mon, MON_DATA_LEVEL), gStr, shiny ? " *" : "");
+        snprintf(lvBuf, sizeof(lvBuf), VITA_L10N("LV.%u%s%s", "NV.%u%s%s"), (uint32_t)GetMonData(mon, MON_DATA_LEVEL), gStr, shiny ? " *" : "");
         VitaUiArt_DrawStrAscii(dst, pitch, clip, VITA_FONT_SMALL, lvBuf, 12, 116, shiny ? UI_INK_GOLD_DARK : UI_INK_DARK, VITA_UI_NO_SHADOW);
         DrawStatusBadge(dst, pitch, mon, 80, 117);
 
@@ -917,15 +926,18 @@ static void RenderSummaryView(uint16_t *dst, const size_t pitch, const uint8_t b
         }
         else
         {
-            VitaUiArt_DrawStrAscii(dst, pitch, clip, VITA_FONT_SMALL_NARROW, "NO ITEM HELD", 12, 148, UI_INK_MUTED, VITA_UI_NO_SHADOW);
+            VitaUiArt_DrawStrAscii(dst, pitch, clip, VITA_FONT_SMALL_NARROW, VITA_L10N("NO ITEM HELD", "SIN OBJETO"), 12, 148, UI_INK_MUTED, VITA_UI_NO_SHADOW);
         }
     }
 
     VitaUiPlate_Draw(dst, pitch, clip, 10, 184, 94, 17, 3, kPlateSageDark, VITA_PLATE_NORMAL, blinkPhase, 0);
-    VitaUiArt_DrawStrAsciiInPlate(dst, pitch, clip, VITA_FONT_SMALL_NARROW, "B: BACK TO PARTY", 10, 184, 94, 17, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
+    VitaUiArt_DrawStrAsciiInPlate(dst, pitch, clip, VITA_FONT_SMALL_NARROW, VITA_L10N("B: BACK TO PARTY", "B: VOLVER"), 10, 184, 94, 17, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
 
     // Right 4-tab Summary pane
-    static const char *const sTabNames[SUM_TAB_COUNT] = { "INFO", "SKILLS", "BATTLE", "CONTEST" };
+    static const char *const sTabNames[SUM_TAB_COUNT] = {
+        VITA_L10N("INFO", "INFO"), VITA_L10N("SKILLS", "ESTAD."),
+        VITA_L10N("BATTLE", "COMB."), VITA_L10N("CONTEST", "CONC.")
+    };
     for (uint8_t t = 0; t < SUM_TAB_COUNT; t++)
     {
         const bool sel = (sSumTab == t);
@@ -945,9 +957,9 @@ static void RenderSummaryView(uint16_t *dst, const size_t pitch, const uint8_t b
     if (isEgg)
     {
         const uint8_t cycles = (uint8_t)GetMonData(mon, MON_DATA_FRIENDSHIP);
-        const char *eggMsg = (cycles <= 5) ? "SOUNDS CAN BE HEARD COMING\nFROM INSIDE! ALMOST READY!"
-                           : (cycles <= 10) ? "IT APPEARS TO MOVE OCCASIONALLY.\nIT MAY BE CLOSE TO HATCHING."
-                           : "WHAT WILL HATCH FROM THIS?\nIT WILL TAKE SOME TIME.";
+        const char *eggMsg = (cycles <= 5) ? VITA_L10N("SOUNDS CAN BE HEARD COMING\nFROM INSIDE! ALMOST READY!", "¡SE OYEN RUIDOS DENTRO!\n¡ESTÁ A PUNTO DE ABRIRSE!")
+                           : (cycles <= 10) ? VITA_L10N("IT APPEARS TO MOVE OCCASIONALLY.\nIT MAY BE CLOSE TO HATCHING.", "PARECE MOVERSE A VECES.\nPRONTO SE ABRIRÁ.")
+                           : VITA_L10N("WHAT WILL HATCH FROM THIS?\nIT WILL TAKE SOME TIME.", "¿QUÉ SALDRÁ DE AQUÍ?\nAÚN TARDARÁ UN POCO.");
         VitaUiArt_DrawStrAscii(dst, pitch, clip, VITA_FONT_SMALL, eggMsg, 122, 68, UI_INK_DARK, VITA_UI_NO_SHADOW);
         return;
     }
@@ -958,12 +970,12 @@ static void RenderSummaryView(uint16_t *dst, const size_t pitch, const uint8_t b
         char natAsc[16];
         VitaUiArt_GbaToAscii(gNatureNamePointers[nature], natAsc, sizeof(natAsc));
         char line[48];
-        snprintf(line, sizeof(line), "SPECIES: #%03u   OT ID: %05u",
+        snprintf(line, sizeof(line), VITA_L10N("SPECIES: #%03u   OT ID: %05u", "ESPECIE: #%03u  ID: %05u"),
                  SpeciesToNationalPokedexNum(species),
                  (uint32_t)(GetMonData(mon, MON_DATA_OT_ID) & 0xFFFFU));
         VitaUiArt_DrawStrAscii(dst, pitch, clip, VITA_FONT_SMALL_NARROW, line, 122, 49, UI_INK_DARK, VITA_UI_NO_SHADOW);
 
-        snprintf(line, sizeof(line), "NATURE: %s", natAsc);
+        snprintf(line, sizeof(line), VITA_L10N("NATURE: %s", "NATUR.: %s"), natAsc);
         VitaUiArt_DrawStrAscii(dst, pitch, clip, VITA_FONT_SMALL, line, 122, 64, UI_INK_BLUE, VITA_UI_NO_SHADOW);
 
         const uint8_t metLoc = (uint8_t)GetMonData(mon, MON_DATA_MET_LOCATION);
@@ -971,7 +983,7 @@ static void RenderSummaryView(uint16_t *dst, const size_t pitch, const uint8_t b
         char locAsc[28];
         GetMapNameGeneric(locGba, metLoc);
         VitaUiArt_GbaToAscii(locGba, locAsc, sizeof(locAsc));
-        snprintf(line, sizeof(line), "MET AT: %s (LV.%u)", locAsc, (uint32_t)GetMonData(mon, MON_DATA_MET_LEVEL));
+        snprintf(line, sizeof(line), VITA_L10N("MET AT: %s (LV.%u)", "ENC.: %s (NV.%u)"), locAsc, (uint32_t)GetMonData(mon, MON_DATA_MET_LEVEL));
         VitaUiArt_DrawStrAscii(dst, pitch, clip, VITA_FONT_SMALL_NARROW, line, 122, 79, UI_INK_MUTED, VITA_UI_NO_SHADOW);
 
         VitaUiArt_FillRect(dst, pitch, clip, 122, 95, 184, 1, UI_BORDER_SOFT);
@@ -986,14 +998,14 @@ static void RenderSummaryView(uint16_t *dst, const size_t pitch, const uint8_t b
         const uint32_t nextExp = (lv < MAX_LEVEL)
             ? (gExperienceTables[gSpeciesInfo[species].growthRate][lv + 1] - exp)
             : 0U;
-        snprintf(line, sizeof(line), "EXP: %u   NEXT LV: %u", (uint32_t)exp, (uint32_t)nextExp);
+        snprintf(line, sizeof(line), VITA_L10N("EXP: %u   NEXT LV: %u", "EXP: %u   SIG. NV: %u"), (uint32_t)exp, (uint32_t)nextExp);
         VitaUiArt_DrawStrAscii(dst, pitch, clip, VITA_FONT_SMALL_NARROW, line, 122, 184, UI_INK_DARK, VITA_UI_NO_SHADOW);
     }
     else if (sSumTab == SUM_TAB_SKILLS)
     {
         const bool showIvEv = VitaExtras_GetFast(FAST_EXTRA_IVS_EVS) != 0;
         const uint8_t nature = GetNature(mon);
-        VitaUiArt_DrawStrAscii(dst, pitch, clip, VITA_FONT_SMALL_NARROW, "STAT", 122, 48, UI_INK_MUTED, VITA_UI_NO_SHADOW);
+        VitaUiArt_DrawStrAscii(dst, pitch, clip, VITA_FONT_SMALL_NARROW, VITA_L10N("STAT", "ESTAD."), 122, 48, UI_INK_MUTED, VITA_UI_NO_SHADOW);
         if (showIvEv)
         {
             VitaUiArt_DrawStrAsciiRight(dst, pitch, clip, VITA_FONT_SMALL_NARROW, "VAL", 214, 48, UI_INK_MUTED, VITA_UI_NO_SHADOW);
@@ -1002,10 +1014,13 @@ static void RenderSummaryView(uint16_t *dst, const size_t pitch, const uint8_t b
         }
         else
         {
-            VitaUiArt_DrawStrAsciiRight(dst, pitch, clip, VITA_FONT_SMALL_NARROW, "VALUE", 214, 48, UI_INK_MUTED, VITA_UI_NO_SHADOW);
+            VitaUiArt_DrawStrAsciiRight(dst, pitch, clip, VITA_FONT_SMALL_NARROW, VITA_L10N("VALUE", "VALOR"), 214, 48, UI_INK_MUTED, VITA_UI_NO_SHADOW);
         }
 
-        static const char *const sStatLbl[6] = { "HP", "ATTACK", "DEFENSE", "SP.ATK", "SP.DEF", "SPEED" };
+        static const char *const sStatLbl[6] = {
+            VITA_L10N("HP", "PS"), VITA_L10N("ATTACK", "ATAQUE"), VITA_L10N("DEFENSE", "DEFENSA"),
+            VITA_L10N("SP.ATK", "AT.ESP"), VITA_L10N("SP.DEF", "DEF.ESP"), VITA_L10N("SPEED", "VELOC.")
+        };
         const int32_t vals[6] = {
             (int32_t)GetMonData(mon, MON_DATA_MAX_HP),
             (int32_t)GetMonData(mon, MON_DATA_ATK),
@@ -1097,7 +1112,10 @@ static void RenderSummaryView(uint16_t *dst, const size_t pitch, const uint8_t b
             }
             else
             {
-                static const char *const sContestLbl[5] = { "COOL", "BEAU", "CUTE", "SMRT", "TOUG" };
+                static const char *const sContestLbl[5] = {
+                    VITA_L10N("COOL", "CAR."), VITA_L10N("BEAU", "BELL"),
+                    VITA_L10N("CUTE", "DULZ"), VITA_L10N("SMRT", "ING."), VITA_L10N("TOUG", "DUR.")
+                };
                 const uint8_t cat = gContestMoves[mv].contestCategory;
                 VitaUiArt_FillRect(dst, pitch, clip, 122, ry + 5, 30, 12, UI_INK_BLUE);
                 VitaUiArt_DrawStrAsciiCenter(dst, pitch, clip, VITA_FONT_SMALL_NARROW, sContestLbl[cat % 5U], 137, ry + 5, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
@@ -1122,14 +1140,14 @@ static void RenderSummaryView(uint16_t *dst, const size_t pitch, const uint8_t b
             {
                 const uint8_t pwr = gBattleMoves[selMv].power;
                 const uint8_t acc = gBattleMoves[selMv].accuracy;
-                snprintf(statLine, sizeof(statLine), "POW: %s   ACC: %s",
+                snprintf(statLine, sizeof(statLine), VITA_L10N("POW: %s   ACC: %s", "POT.: %s   PREC.: %s"),
                          pwr == 0 ? "---" : "", acc == 0 ? "---" : "");
                 if (pwr > 0 && acc > 0)
-                    snprintf(statLine, sizeof(statLine), "POW: %u   ACC: %u%%", pwr, acc);
+                    snprintf(statLine, sizeof(statLine), VITA_L10N("POW: %u   ACC: %u%%", "POT.: %u   PREC.: %u%%"), pwr, acc);
                 else if (pwr > 0)
-                    snprintf(statLine, sizeof(statLine), "POW: %u   ACC: ---", pwr);
+                    snprintf(statLine, sizeof(statLine), VITA_L10N("POW: %u   ACC: ---", "POT.: %u   PREC.: ---"), pwr);
                 else if (acc > 0)
-                    snprintf(statLine, sizeof(statLine), "POW: ---   ACC: %u%%", acc);
+                    snprintf(statLine, sizeof(statLine), VITA_L10N("POW: ---   ACC: %u%%", "POT.: ---   PREC.: %u%%"), acc);
                 VitaUiArt_DrawStrAscii(dst, pitch, clip, VITA_FONT_SMALL_NARROW, statLine, 122, 151, UI_INK_BLUE, VITA_UI_NO_SHADOW);
                 if (gMoveDescriptionPointers[selMv - 1] != NULL)
                     VitaUiArt_DrawStrGba(dst, pitch, clip, VITA_FONT_SMALL_NARROW, gMoveDescriptionPointers[selMv - 1], 122, 164, UI_INK_DARK, VITA_UI_NO_SHADOW);
@@ -1137,7 +1155,7 @@ static void RenderSummaryView(uint16_t *dst, const size_t pitch, const uint8_t b
             else
             {
                 const uint8_t eff = gContestMoves[selMv].effect;
-                snprintf(statLine, sizeof(statLine), "APPEAL: %u HEARTS   JAM: %u",
+                snprintf(statLine, sizeof(statLine), VITA_L10N("APPEAL: %u HEARTS   JAM: %u", "EXHIB.: %u COR.   INHIB.: %u"),
                          gContestEffects[eff].appeal / 10U, gContestEffects[eff].jam / 10U);
                 VitaUiArt_DrawStrAscii(dst, pitch, clip, VITA_FONT_SMALL_NARROW, statLine, 122, 151, UI_INK_RED, VITA_UI_NO_SHADOW);
                 if (gContestEffectDescriptionPointers[eff] != NULL)
@@ -1201,7 +1219,7 @@ void VitaUiParty_Render(uint16_t *dst, const size_t pitch, const uint8_t blinkPh
             if (!isEgg)
             {
                 char lvStr[20];
-                snprintf(lvStr, sizeof(lvStr), "LV.%u", (uint32_t)GetMonData(mon, MON_DATA_LEVEL));
+                snprintf(lvStr, sizeof(lvStr), VITA_L10N("LV.%u", "NV.%u"), (uint32_t)GetMonData(mon, MON_DATA_LEVEL));
                 VitaUiArt_DrawStrAscii(dst, pitch, clip, VITA_FONT_SMALL_NARROW, lvStr, cx + 8, cy + 67, UI_INK_MUTED, VITA_UI_NO_SHADOW);
                 DrawStatusBadge(dst, pitch, mon, cx + 74, cy + 67);
                 VitaUi_DrawHpBar(dst, pitch, cx + 8, cy + 80, 86, 5, hp, maxHp);
@@ -1216,7 +1234,7 @@ void VitaUiParty_Render(uint16_t *dst, const size_t pitch, const uint8_t blinkPh
             if (!isEgg)
             {
                 char lvStr[24];
-                snprintf(lvStr, sizeof(lvStr), "LV.%u", (uint32_t)GetMonData(mon, MON_DATA_LEVEL));
+                snprintf(lvStr, sizeof(lvStr), VITA_L10N("LV.%u", "NV.%u"), (uint32_t)GetMonData(mon, MON_DATA_LEVEL));
                 VitaUiArt_DrawStrAscii(dst, pitch, clip, VITA_FONT_SMALL_NARROW, lvStr, cx + 38, cy + 17, UI_INK_MUTED, VITA_UI_NO_SHADOW);
                 DrawStatusBadge(dst, pitch, mon, cx + 78, cy + 18);
                 VitaUi_DrawHpBar(dst, pitch, cx + 106, cy + 8, 88, 5, hp, maxHp);
@@ -1234,7 +1252,7 @@ void VitaUiParty_Render(uint16_t *dst, const size_t pitch, const uint8_t blinkPh
                     const bool able = CanMonLearnTMHM(mon, (uint8_t)(sPendingBagItem - ITEM_TM01));
                     VitaUiArt_DrawStrAsciiRight(
                         dst, pitch, clip, VITA_FONT_SMALL_NARROW,
-                        knows ? "LEARNED" : (able ? "ABLE!" : "NO"),
+                        knows ? VITA_L10N("LEARNED", "SABIDO") : (able ? VITA_L10N("ABLE!", "¡PUEDE!") : "NO"),
                         cx + 194, cy + 16, knows ? UI_INK_BLUE : (able ? UI_HP_GREEN : UI_INK_RED), VITA_UI_NO_SHADOW);
                 }
             }
@@ -1243,11 +1261,11 @@ void VitaUiParty_Render(uint16_t *dst, const size_t pitch, const uint8_t blinkPh
 
     // Left bottom contextual prompt card
     VitaUiPlate_Draw(dst, pitch, clip, 6, 128, 102, 74, 4, kPlateCream, VITA_PLATE_NORMAL, blinkPhase, 14);
-    const char *hdr = "PARTY MENU";
-    const char *sub = "CHOOSE A\nPOKEMON.";
-    if (sMode == PARTY_MODE_SWITCH)           { hdr = "SWITCH"; sub = "MOVE TO\nWHICH SLOT?"; }
-    else if (sMode == PARTY_MODE_BAG_TARGET)  { hdr = "USE ITEM"; sub = "USE ON WHICH\nPOKEMON?"; }
-    else if (sMode == PARTY_MODE_SOFTBOILED_TARGET) { hdr = "SHARE HP"; sub = "HEAL WHICH\nALLY?"; }
+    const char *hdr = VITA_L10N("PARTY MENU", "EQUIPO");
+    const char *sub = VITA_L10N("CHOOSE A\nPOKEMON.", "ELIGE UN\nPOKÉMON.");
+    if (sMode == PARTY_MODE_SWITCH)           { hdr = VITA_L10N("SWITCH", "CAMBIAR"); sub = VITA_L10N("MOVE TO\nWHICH SLOT?", "¿MOVER A QUÉ\nPOSICIÓN?"); }
+    else if (sMode == PARTY_MODE_BAG_TARGET)  { hdr = VITA_L10N("USE ITEM", "USAR OBJ."); sub = VITA_L10N("USE ON WHICH\nPOKEMON?", "¿EN QUÉ\nPOKÉMON?"); }
+    else if (sMode == PARTY_MODE_SOFTBOILED_TARGET) { hdr = VITA_L10N("SHARE HP", "DAR PS"); sub = VITA_L10N("HEAL WHICH\nALLY?", "¿A QUÉ\nALIADO?"); }
     VitaUiArt_DrawStrAscii(dst, pitch, clip, VITA_FONT_SMALL_NARROW, hdr, 11, 130, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
     VitaUiArt_DrawStrAscii(dst, pitch, clip, VITA_FONT_SMALL, sub, 11, 148, UI_INK_DARK, VITA_UI_NO_SHADOW);
 
@@ -1277,7 +1295,7 @@ void VitaUiParty_Render(uint16_t *dst, const size_t pitch, const uint8_t blinkPh
         VitaUiPlate_Draw(dst, pitch, clip, 120, 42, 192, 24 + rows * 24, 4, kPlatePopup, VITA_PLATE_FOCUS, blinkPhase, 16);
         VitaUiArt_DrawStrAsciiCenter(
             dst, pitch, clip, VITA_FONT_SMALL,
-            (sMode == PARTY_MODE_REPLACE_5TH) ? "FORGET WHICH MOVE?" : "SELECT A MOVE",
+            (sMode == PARTY_MODE_REPLACE_5TH) ? VITA_L10N("FORGET WHICH MOVE?", "¿OLVIDAR QUÉ MOV.?") : VITA_L10N("SELECT A MOVE", "ELIGE UN MOVIMIENTO"),
             216, 44, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
 
         for (int32_t m = 0; m < rows; m++)
@@ -1305,12 +1323,15 @@ void VitaUiParty_Render(uint16_t *dst, const size_t pitch, const uint8_t blinkPh
         VitaUiPlate_Draw(dst, pitch, clip, 126, 44, 184, 148, 4, kPlateCream, VITA_PLATE_FOCUS, blinkPhase, 16);
         char hdrBuf[32];
         if (sAfterLevel > sBeforeLevel)
-            snprintf(hdrBuf, sizeof(hdrBuf), "GREW TO LV. %u!", sAfterLevel);
+            snprintf(hdrBuf, sizeof(hdrBuf), VITA_L10N("GREW TO LV. %u!", "¡SUBIÓ AL NV. %u!"), sAfterLevel);
         else
-            snprintf(hdrBuf, sizeof(hdrBuf), "STATS INCREASED!");
+            snprintf(hdrBuf, sizeof(hdrBuf), "%s", VITA_L10N("STATS INCREASED!", "¡ESTAD. AUMENTADAS!"));
         VitaUiArt_DrawStrAsciiCenter(dst, pitch, clip, VITA_FONT_SMALL, hdrBuf, 218, 46, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
 
-        static const char *const sNames[6] = { "MAX HP", "ATTACK", "DEFENSE", "SPEED", "SP.ATK", "SP.DEF" };
+        static const char *const sNames[6] = {
+            VITA_L10N("MAX HP", "PS MÁX."), VITA_L10N("ATTACK", "ATAQUE"), VITA_L10N("DEFENSE", "DEFENSA"),
+            VITA_L10N("SPEED", "VELOC."), VITA_L10N("SP.ATK", "AT.ESP"), VITA_L10N("SP.DEF", "DEF.ESP")
+        };
         for (int32_t s = 0; s < 6; s++)
         {
             const int32_t ry = 66 + s * 19;

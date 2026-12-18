@@ -434,6 +434,8 @@ void VitaUiArt_AsciiToGba(const char *const ascii, uint8_t *const outGba, const 
             const uint8_t c1 = (uint8_t)ascii[s++];
             if (c1 == 0xA1U) outGba[d++] = CHAR_INV_EXCL_MARK;
             else if (c1 == 0xBFU) outGba[d++] = CHAR_INV_QUESTION_MARK;
+            else if (c1 == 0xBAU) outGba[d++] = CHAR_MASCULINE_ORDINAL;
+            else if (c1 == 0xAAU) outGba[d++] = CHAR_FEMININE_ORDINAL;
             else if (c1 == 0xB7U) outGba[d++] = CHAR_PERIOD;
             else outGba[d++] = CHAR_SPACE;
             continue;
@@ -511,11 +513,29 @@ void VitaUiArt_GbaToAscii(const uint8_t *const gba, char *const outAscii, const 
         case CHAR_U_ACUTE:
             if (d + 2U < cap) { outAscii[d++] = (char)0xC3; outAscii[d++] = (char)0x9A; } else outAscii[d++] = 'U';
             break;
-        case 0x68U:
+        case CHAR_u_DIAERESIS:
+            if (d + 2U < cap) { outAscii[d++] = (char)0xC3; outAscii[d++] = (char)0xBC; } else outAscii[d++] = 'u';
+            break;
+        case CHAR_U_DIAERESIS:
+            if (d + 2U < cap) { outAscii[d++] = (char)0xC3; outAscii[d++] = (char)0x9C; } else outAscii[d++] = 'U';
+            break;
+        case CHAR_N_TILDE:
             if (d + 2U < cap) { outAscii[d++] = (char)0xC3; outAscii[d++] = (char)0x91; } else outAscii[d++] = 'N';
             break;
-        case 0x69U:
+        case CHAR_n_TILDE:
             if (d + 2U < cap) { outAscii[d++] = (char)0xC3; outAscii[d++] = (char)0xB1; } else outAscii[d++] = 'n';
+            break;
+        case CHAR_INV_EXCL_MARK:
+            if (d + 2U < cap) { outAscii[d++] = (char)0xC2; outAscii[d++] = (char)0xA1; } else outAscii[d++] = '!';
+            break;
+        case CHAR_INV_QUESTION_MARK:
+            if (d + 2U < cap) { outAscii[d++] = (char)0xC2; outAscii[d++] = (char)0xBF; } else outAscii[d++] = '?';
+            break;
+        case CHAR_MASCULINE_ORDINAL:
+            if (d + 2U < cap) { outAscii[d++] = (char)0xC2; outAscii[d++] = (char)0xBA; } else outAscii[d++] = 'o';
+            break;
+        case CHAR_FEMININE_ORDINAL:
+            if (d + 2U < cap) { outAscii[d++] = (char)0xC2; outAscii[d++] = (char)0xAA; } else outAscii[d++] = 'a';
             break;
         case CHAR_PK:
             outAscii[d++] = 'P';

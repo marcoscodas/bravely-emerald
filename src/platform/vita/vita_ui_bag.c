@@ -261,7 +261,7 @@ static void ExecuteUseItemAutonomously(const uint16_t itemId)
         if (VarGet(VAR_REPEL_STEP_COUNT) > 0)
         {
             PlaySE(SE_FAILURE);
-            VitaUi_ShowToast("REPEL STILL IN EFFECT");
+            VitaUi_ShowToast(VITA_L10N("REPEL STILL IN EFFECT", "EL REPELENTE SIGUE ACTIVO"));
             return;
         }
         VarSet(VAR_REPEL_STEP_COUNT, GetItemHoldEffectParam(itemId));
@@ -269,7 +269,7 @@ static void ExecuteUseItemAutonomously(const uint16_t itemId)
         RemoveBagItem(itemId, 1);
         RebuildCompactPocket();
         PlaySE(SE_REPEL);
-        VitaUi_ShowToast("REPEL SPRAYED!");
+        VitaUi_ShowToast(VITA_L10N("REPEL SPRAYED!", "¡REPELENTE APLICADO!"));
         return;
     }
 
@@ -279,7 +279,7 @@ static void ExecuteUseItemAutonomously(const uint16_t itemId)
         if (!CanUseDigOrEscapeRopeOnCurMap())
         {
             PlaySE(SE_FAILURE);
-            VitaUi_ShowToast("CANT USE ESCAPE ROPE HERE");
+            VitaUi_ShowToast(VITA_L10N("CANT USE ESCAPE ROPE HERE", "NO SE PUEDE USAR AQUÍ"));
             return;
         }
         RemoveBagItem(itemId, 1);
@@ -296,7 +296,7 @@ static void ExecuteUseItemAutonomously(const uint16_t itemId)
         if (!Overworld_IsBikingAllowed() || IsBikingDisallowedByPlayer())
         {
             PlaySE(SE_FAILURE);
-            VitaUi_ShowToast("CANT RIDE BIKE HERE");
+            VitaUi_ShowToast(VITA_L10N("CANT RIDE BIKE HERE", "NO PUEDES USAR LA BICI AQUÍ"));
             return;
         }
         PlaySE(SE_SELECT);
@@ -325,13 +325,13 @@ static void ExecuteUseItemAutonomously(const uint16_t itemId)
         if (!healedAny)
         {
             PlaySE(SE_FAILURE);
-            VitaUi_ShowToast("NO FAINTED POKEMON");
+            VitaUi_ShowToast(VITA_L10N("NO FAINTED POKEMON", "SIN POKÉMON DEBILITADOS"));
             return;
         }
         RemoveBagItem(itemId, 1);
         RebuildCompactPocket();
         PlaySE(SE_USE_ITEM);
-        VitaUi_ShowToast("SACRED ASH REVIVED ALL!");
+        VitaUi_ShowToast(VITA_L10N("SACRED ASH REVIVED ALL!", "¡CENIZA SAGRADA REVIVIÓ A TODOS!"));
         return;
     }
 
@@ -356,7 +356,7 @@ static void ExecuteUseItemAutonomously(const uint16_t itemId)
     if (itemId == ITEM_COIN_CASE)
     {
         char msg[32];
-        snprintf(msg, sizeof(msg), "COINS: %u", (uint32_t)GetCoins());
+        snprintf(msg, sizeof(msg), VITA_L10N("COINS: %u", "FICHAS: %u"), (uint32_t)GetCoins());
         PlaySE(SE_SELECT);
         VitaUi_ShowToast(msg);
         return;
@@ -374,7 +374,7 @@ static void ExecuteUseItemAutonomously(const uint16_t itemId)
     }
 
     PlaySE(SE_FAILURE);
-    VitaUi_ShowToast("CANT USE THAT RIGHT NOW");
+    VitaUi_ShowToast(VITA_L10N("CANT USE THAT RIGHT NOW", "NO PUEDES USARLO AHORA"));
 }
 
 bool VitaUiBag_Update(const VitaUiInput *in)
@@ -437,7 +437,7 @@ bool VitaUiBag_Update(const VitaUiInput *in)
             sState = BAG_STATE_LIST;
             PlaySE(SE_SHOP);
             char toastMsg[36];
-            snprintf(toastMsg, sizeof(toastMsg), "SOLD FOR $%u!", (uint32_t)totalPrice);
+            snprintf(toastMsg, sizeof(toastMsg), VITA_L10N("SOLD FOR $%u!", "¡VENDIDO POR $%u!"), (uint32_t)totalPrice);
             VitaUi_ShowToast(toastMsg);
             return true;
         }
@@ -471,7 +471,7 @@ bool VitaUiBag_Update(const VitaUiInput *in)
             RebuildCompactPocket();
             sState = BAG_STATE_LIST;
             PlaySE(SE_SELECT);
-            VitaUi_ShowToast("THREW AWAY ITEM(S)");
+            VitaUi_ShowToast(VITA_L10N("THREW AWAY ITEM(S)", "OBJETO(S) TIRADO(S)"));
             return true;
         }
         if (in->newButtons & bBtn)
@@ -523,7 +523,7 @@ bool VitaUiBag_Update(const VitaUiInput *in)
                     if (GetItemBattleUsage(itemId) == 0)
                     {
                         PlaySE(SE_FAILURE);
-                        VitaUi_ShowToast("CANT USE THAT HERE");
+                        VitaUi_ShowToast(VITA_L10N("CANT USE THAT HERE", "NO PUEDES USARLO AQUÍ"));
                         return true;
                     }
 
@@ -594,7 +594,7 @@ bool VitaUiBag_Update(const VitaUiInput *in)
                     if (isKey || isHm || price == 0)
                     {
                         PlaySE(SE_FAILURE);
-                        VitaUi_ShowToast("CANT SELL THAT ITEM!");
+                        VitaUi_ShowToast(VITA_L10N("CANT SELL THAT ITEM!", "¡NO SE PUEDE VENDER!"));
                         sState = BAG_STATE_LIST;
                         return true;
                     }
@@ -609,7 +609,7 @@ bool VitaUiBag_Update(const VitaUiInput *in)
                         sState = BAG_STATE_LIST;
                         PlaySE(SE_SHOP);
                         char toastMsg[36];
-                        snprintf(toastMsg, sizeof(toastMsg), "SOLD FOR $%u!", (uint32_t)unitPrice);
+                        snprintf(toastMsg, sizeof(toastMsg), VITA_L10N("SOLD FOR $%u!", "¡VENDIDO POR $%u!"), (uint32_t)unitPrice);
                         VitaUi_ShowToast(toastMsg);
                         return true;
                     }
@@ -675,15 +675,17 @@ bool VitaUiBag_Update(const VitaUiInput *in)
                 gSaveBlock1Ptr->registeredItem = (gSaveBlock1Ptr->registeredItem == itemId) ? ITEM_NONE : itemId;
                 sState = BAG_STATE_LIST;
                 PlaySE(SE_SELECT);
-                VitaUi_ShowToast(gSaveBlock1Ptr->registeredItem != ITEM_NONE ? "REGISTERED TO [Y/SEL]!" : "UNREGISTERED ITEM");
+                VitaUi_ShowToast(gSaveBlock1Ptr->registeredItem != ITEM_NONE
+                    ? VITA_L10N("REGISTERED TO [Y/SEL]!", "¡REGISTRADO EN [Y/SEL]!")
+                    : VITA_L10N("UNREGISTERED ITEM", "OBJETO DESREGISTRADO"));
                 return true;
             }
             if (!isKey && sActionCursor == 1)
             {
-                if (IsMoveHm(ItemIdToBattleMoveId(itemId)))
+                if (isTmHm && IsMoveHm(ItemIdToBattleMoveId(itemId)))
                 {
                     PlaySE(SE_FAILURE);
-                    VitaUi_ShowToast("HMS CANNOT BE HELD");
+                    VitaUi_ShowToast(VITA_L10N("HMS CANNOT BE HELD", "LAS MO NO SE PUEDEN EQUIPAR"));
                     return true;
                 }
                 sState = BAG_STATE_LIST;
@@ -795,7 +797,7 @@ bool VitaUiBag_Update(const VitaUiInput *in)
         SortCurrentPocket((enum BagSortMode)sNextSort);
         sNextSort = (uint8_t)((sNextSort + 1U) % BAG_SORT_COUNT);
         PlaySE(SE_SELECT);
-        VitaUi_ShowToast("POCKET SORTED!");
+        VitaUi_ShowToast(VITA_L10N("POCKET SORTED!", "¡BOLSILLO ORDENADO!"));
         return true;
     }
 
@@ -826,7 +828,7 @@ static void FormatItemDisplayName(const uint16_t itemId, char *out, const size_t
     char base[28];
     VitaUiArt_GbaToAscii(gbaName, base, sizeof(base));
 
-    const uint16_t mv = ItemIdToBattleMoveId(itemId);
+    const uint16_t mv = (GetPocketByItemId(itemId) == POCKET_TM_HM) ? ItemIdToBattleMoveId(itemId) : MOVE_NONE;
     if (mv != MOVE_NONE)
     {
         char mvAsc[20];
@@ -845,7 +847,9 @@ void VitaUiBag_Render(uint16_t *dst, const size_t pitch, const uint8_t blinkPhas
 
     // Left Bag Showcase + Selected Item Icon
     VitaUiPlate_Draw(dst, pitch, clip, 6, 26, 86, 138, 4, kPlateCream, VITA_PLATE_NORMAL, blinkPhase, 14);
-    VitaUiArt_DrawStrAsciiCenter(dst, pitch, clip, VITA_FONT_SMALL_NARROW, sInShopSell ? "MART SELL" : "HOENN BAG", 49, 28, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
+    VitaUiArt_DrawStrAsciiCenter(dst, pitch, clip, VITA_FONT_SMALL_NARROW,
+                                 sInShopSell ? VITA_L10N("MART SELL", "VENDER") : VITA_L10N("HOENN BAG", "MOCHILA"),
+                                 49, 28, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
     VitaUiArt_DrawBagPic(dst, pitch, clip, gSaveBlock2Ptr->playerGender == FEMALE, (uint8_t)(sPocket + 1U), 17, 46);
 
     if (sRowCount > 0)
@@ -856,7 +860,10 @@ void VitaUiBag_Render(uint16_t *dst, const size_t pitch, const uint8_t blinkPhas
     }
 
     // Pocket tabs on right
-    static const char *const sPocketTabs[5] = { "ITEMS", "BALLS", "TM/HM", "BERRY", "KEY" };
+    static const char *const sPocketTabs[5] = {
+        VITA_L10N("ITEMS", "OBJ."), VITA_L10N("BALLS", "BALLS"),
+        VITA_L10N("TM/HM", "MT/MO"), VITA_L10N("BERRY", "BAYAS"), VITA_L10N("KEY", "CLAVE")
+    };
     for (uint8_t p = 0; p < 5; p++)
     {
         const bool sel = (sPocket == p);
@@ -875,7 +882,7 @@ void VitaUiBag_Render(uint16_t *dst, const size_t pitch, const uint8_t blinkPhas
 
     if (sRowCount == 0)
     {
-        VitaUiArt_DrawStrAsciiCenter(dst, pitch, clip, VITA_FONT_SMALL, "POCKET IS EMPTY", 205, 96, UI_INK_MUTED, VITA_UI_NO_SHADOW);
+        VitaUiArt_DrawStrAsciiCenter(dst, pitch, clip, VITA_FONT_SMALL, VITA_L10N("POCKET IS EMPTY", "BOLSILLO VACÍO"), 205, 96, UI_INK_MUTED, VITA_UI_NO_SHADOW);
     }
     else
     {
@@ -946,9 +953,9 @@ void VitaUiBag_Render(uint16_t *dst, const size_t pitch, const uint8_t blinkPhas
     else
     {
         if (sInShopSell)
-            VitaUiArt_DrawStrAscii(dst, pitch, clip, VITA_FONT_SMALL_NARROW, "LEFT/RIGHT: SWITCH POCKET   B: EXIT TO SHOP", 12, 180, UI_INK_DARK, VITA_UI_NO_SHADOW);
+            VitaUiArt_DrawStrAscii(dst, pitch, clip, VITA_FONT_SMALL_NARROW, VITA_L10N("LEFT/RIGHT: SWITCH POCKET   B: EXIT TO SHOP", "IZQ/DER: BOLSILLO   B: VOLVER A TIENDA"), 12, 180, UI_INK_DARK, VITA_UI_NO_SHADOW);
         else
-            VitaUiArt_DrawStrAscii(dst, pitch, clip, VITA_FONT_SMALL_NARROW, "TRIANGLE: SORT POCKET   LEFT/RIGHT: SWITCH POCKET", 12, 180, UI_INK_DARK, VITA_UI_NO_SHADOW);
+            VitaUiArt_DrawStrAscii(dst, pitch, clip, VITA_FONT_SMALL_NARROW, VITA_L10N("TRIANGLE: SORT POCKET   LEFT/RIGHT: SWITCH POCKET", "TRI: ORDENAR   IZQ/DER: CAMBIAR BOLSILLO"), 12, 180, UI_INK_DARK, VITA_UI_NO_SHADOW);
     }
 
     // Action / Toss / Sell modals
@@ -960,22 +967,22 @@ void VitaUiBag_Render(uint16_t *dst, const size_t pitch, const uint8_t blinkPhas
         int32_t cnt;
         if (gMain.inBattle)
         {
-            acts[0] = "USE";
-            acts[1] = "CANCEL";
+            acts[0] = VITA_L10N("USE", "USAR");
+            acts[1] = VITA_L10N("CANCEL", "SALIR");
             cnt = 2;
         }
         else if (sInShopSell)
         {
-            acts[0] = "SELL";
-            acts[1] = "CANCEL";
+            acts[0] = VITA_L10N("SELL", "VENDER");
+            acts[1] = VITA_L10N("CANCEL", "SALIR");
             cnt = 2;
         }
         else
         {
-            acts[0] = "USE";
-            acts[1] = isKey ? "REGISTER" : "GIVE";
-            acts[2] = (isKey || isTmHm) ? "CANCEL" : "TOSS";
-            acts[3] = "CANCEL";
+            acts[0] = VITA_L10N("USE", "USAR");
+            acts[1] = isKey ? VITA_L10N("REGISTER", "REGISTRAR") : VITA_L10N("GIVE", "DAR");
+            acts[2] = (isKey || isTmHm) ? VITA_L10N("CANCEL", "SALIR") : VITA_L10N("TOSS", "TIRAR");
+            acts[3] = VITA_L10N("CANCEL", "SALIR");
             cnt = (isKey || isTmHm) ? 3 : 4;
         }
         const int32_t ph = cnt * 20 + 8;
@@ -1015,7 +1022,7 @@ void VitaUiBag_Render(uint16_t *dst, const size_t pitch, const uint8_t blinkPhas
     else if (sState == BAG_STATE_TOSS_QTY && sRowCount > 0)
     {
         VitaUiPlate_Draw(dst, pitch, clip, 184, 108, 130, 54, 4, kPlatePopup, VITA_PLATE_FOCUS, blinkPhase, 15);
-        VitaUiArt_DrawStrAsciiCenter(dst, pitch, clip, VITA_FONT_SMALL_NARROW, "TOSS HOW MANY?", 249, 110, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
+        VitaUiArt_DrawStrAsciiCenter(dst, pitch, clip, VITA_FONT_SMALL_NARROW, VITA_L10N("TOSS HOW MANY?", "¿CUÁNTOS TIRAR?"), 249, 110, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
         char qBuf[24];
         snprintf(qBuf, sizeof(qBuf), "< -10  x%02d  +10 >", (int32_t)sTossQty);
         VitaUiArt_DrawStrAsciiCenter(dst, pitch, clip, VITA_FONT_SMALL, qBuf, 249, 134, UI_INK_MINT, VITA_UI_NO_SHADOW);
@@ -1027,13 +1034,13 @@ void VitaUiBag_Render(uint16_t *dst, const size_t pitch, const uint8_t blinkPhas
         const uint32_t totalPrice = unitPrice * (uint32_t)sSellQty;
 
         VitaUiPlate_Draw(dst, pitch, clip, 166, 92, 150, 72, 4, kPlateCream, VITA_PLATE_FOCUS, blinkPhase, 16);
-        VitaUiArt_DrawStrAsciiCenter(dst, pitch, clip, VITA_FONT_SMALL_NARROW, "SELL HOW MANY?", 241, 96, UI_INK_DARK, VITA_UI_NO_SHADOW);
+        VitaUiArt_DrawStrAsciiCenter(dst, pitch, clip, VITA_FONT_SMALL_NARROW, VITA_L10N("SELL HOW MANY?", "¿CUÁNTOS VENDER?"), 241, 96, UI_INK_DARK, VITA_UI_NO_SHADOW);
         VitaUiPlate_Draw(dst, pitch, clip, 172, 112, 138, 22, 3, kPlateCardSel, VITA_PLATE_NORMAL, blinkPhase, 0);
         char qBuf[24];
         snprintf(qBuf, sizeof(qBuf), "< -10  x%02d  +10 >", (int32_t)sSellQty);
         VitaUiArt_DrawStrAsciiCenter(dst, pitch, clip, VITA_FONT_SMALL, qBuf, 241, 116, UI_INK_DARK, VITA_UI_NO_SHADOW);
         char payBuf[32];
-        snprintf(payBuf, sizeof(payBuf), "PAYOUT: $%u", (uint32_t)totalPrice);
+        snprintf(payBuf, sizeof(payBuf), VITA_L10N("PAYOUT: $%u", "TOTAL: $%u"), (uint32_t)totalPrice);
         VitaUiArt_DrawStrAsciiCenter(dst, pitch, clip, VITA_FONT_SMALL_NARROW, payBuf, 241, 142, UI_INK_DARK, VITA_UI_NO_SHADOW);
     }
 }
