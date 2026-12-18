@@ -211,7 +211,7 @@ def prepare(a):
             print("ERROR: the build needs downloads (about %d MB) and --allow-downloads was not given." % need)
             return 4
         opts = {"targets": [target], "rom": game, "jobs": a.jobs, "low_priority": a.low, "dir": a.out, "container": a.container,
-                "parts_dir": a.parts_dir}
+                "parts_dir": a.parts_dir, "lang": a.lang}
         try:
             label, stages, steps, meta = b.plan_build(opts)
         except ValueError as e:
@@ -277,6 +277,7 @@ def main(argv=None):
     bp.add_argument("--out", default="", help="install folder (the game is copied there)")
     bp.add_argument("--parts-dir", default="", help="Linux: folder without spaces for the build parts")
     bp.add_argument("--container", default="emerald-build")
+    bp.add_argument("--lang", default="en", choices=["en", "es", "auto"], help="game language: en (default), es (BPES), or auto")
     bp.add_argument("--run-test", action="store_true")
     pp = sub.add_parser("prepare", help="build without a window for RecompLauncher (prints progress lines)")
     pp.add_argument("--game", default="", help="your Pokemon Emerald ROM (.gba, or a .zip holding it)")
@@ -287,6 +288,7 @@ def main(argv=None):
     pp.add_argument("--jobs", type=int, default=max(1, (os.cpu_count() or 2) // 2))
     pp.add_argument("--low", action="store_true", help="low priority")
     pp.add_argument("--container", default="emerald-build")
+    pp.add_argument("--lang", default="auto", choices=["en", "es", "auto"], help="game language: auto (default from ROM), en, or es")
     pp.add_argument("--allow-downloads", action="store_true", help="the player agreed to the downloads (build tools, game files)")
     sub.add_parser("selftest")
     r = sub.add_parser("rom")
@@ -317,7 +319,7 @@ def main(argv=None):
             return 0
         target = a.target or ("windows" if b.host["kind"] == "windows" else "linux32")
         opts = {"targets": [target], "rom": a.rom, "jobs": a.jobs, "low_priority": a.low, "dir": a.out, "parts_dir": a.parts_dir,
-                "container": a.container, "run_test": a.run_test}
+                "container": a.container, "run_test": a.run_test, "lang": a.lang}
         try:
             label, stages, steps, meta = b.plan_build(opts)
         except ValueError as e:

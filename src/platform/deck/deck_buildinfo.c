@@ -32,11 +32,15 @@ int DeckBuild_IsSoftwareRenderer(const char *renderer)
     return 0;
 }
 
+#ifndef DECK_GAME_LANG
+#define DECK_GAME_LANG "en"
+#endif
+
 void DeckBuild_WriteSummaryHeader(FILE *f, int cpuThreads)
 {
     fprintf(f, "================================================================================\n");
     fprintf(f, "  BRAVELY EMERALD - TELEMETRY & PROFILER LOG\n");
-    fprintf(f, "  Game version: %s\n", DeckBuild_Version());
+    fprintf(f, "  Game version: %s | Language: %s\n", DeckBuild_Version(), DECK_GAME_LANG);
     fprintf(f, "  Platform: %s | CPU threads: %d\n", DeckBuild_Platform(), cpuThreads);
     fprintf(f, "  frame = Core 0 wall time from frame start to after the swap; other = frame minus\n");
     fprintf(f, "  the named stages. Events: M map reset, X map crossing, L live tile, S sun moved,\n");

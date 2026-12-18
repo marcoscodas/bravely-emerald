@@ -64,6 +64,10 @@ logs/
 
 # Stale CMake build trees
 build-ninja/
+/build-en/
+/build-es/
+/build-win-es/
+/dist-es/
 
 # Python bytecode caches
 __pycache__/

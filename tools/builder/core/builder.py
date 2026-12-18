@@ -366,20 +366,31 @@ class Builder:
         if not isinstance(jobs, int) or isinstance(jobs, bool) or not 1 <= jobs <= 64:
             raise ValueError("Jobs must be a number from 1 to 64.")
         low = bool(opts.get("low_priority"))
+        lang_opt = (opts.get("lang") or "en").lower()
+        if lang_opt not in ("en", "es", "auto"):
+            raise ValueError("Language must be 'en', 'es', or 'auto'.")
         rom = ""
-        if not self.probe.assets() or opts.get("force_assets"):
+        rom_info = None
+        need_rom = not self.probe.assets() or opts.get("force_assets") or lang_opt == "es"
+        if need_rom or (lang_opt == "auto" and opts.get("rom")):
             rom = clean_path(opts.get("rom", ""), "ROM path", no_space=False)
-            v = validate_rom(rom)
-            if not v["ok"]:
-                raise ValueError("ROM: " + v["message"])
+            rom_info = validate_rom(rom)
+            if not rom_info["ok"]:
+                raise ValueError("ROM: " + rom_info["message"])
+        lang = (rom_info.get("lang", "en") if rom_info else "en") if lang_opt == "auto" else lang_opt
+        if lang == "es":
+            if not rom:
+                raise ValueError("Spanish build requires a clean Spanish Pokemon Emerald (BPES) ROM.")
+            if not rom_info or rom_info.get("lang") != "es":
+                raise ValueError("Spanish build requires the clean Spanish Pokemon Emerald (BPES) ROM (SHA-1 must match).")
         problem = source_path_problem(self.repo, self.host["kind"] == "windows")
         if problem:
             raise ValueError(problem)
         if target == "windows":
-            return self._plan_windows(rom, jobs, low, opts)
-        return self._plan_linux(rom, jobs, low, opts)
+            return self._plan_windows(rom, jobs, low, opts, lang=lang)
+        return self._plan_linux(rom, jobs, low, opts, lang=lang)
 
-    def _plan_windows(self, rom, jobs, low, opts):
+    def _plan_windows(self, rom, jobs, low, opts, lang="en"):
         if not self.dry_run:
             blockers = [c for c in (self.last_checks or self.checks()) if c["blocking"]]
             if blockers:
@@ -424,21 +435,27 @@ class Builder:
             a, e = self.msys_cmd('cd "$(cygpath -u "$1")" && bash ./tools/fetch_assets.sh "$(cygpath -u "$2")"', [self.repo, rom], "MINGW64")
             steps.append(Step("Game files, pass 2 (UI atlas)", "files", a, e))
         # build.sh takes its job count from nproc; GNU nproc honours OMP_NUM_THREADS
-        a, e = self.msys_cmd('export OMP_NUM_THREADS="$2"; cd "$(cygpath -u "$1")" && tools/windows/build.sh', [self.repo, jobs], "MSYS")
-        steps.append(Step("tools/windows/build.sh", "tools", a, e, stage_rules=bash_rules))
-        a, e = self.msys_cmd('cd "$(cygpath -u "$1")" && tools/windows/package.sh', [self.repo], "MSYS")
-        steps.append(Step("tools/windows/package.sh", "package", a, e))
+        if lang == "es":
+            a, e = self.msys_cmd('export OMP_NUM_THREADS="$2"; cd "$(cygpath -u "$1")" && tools/windows/build.sh --lang es --rom "$(cygpath -u "$3")"', [self.repo, jobs, rom], "MSYS")
+            steps.append(Step("tools/windows/build.sh --lang es", "tools", a, e, stage_rules=bash_rules))
+            a, e = self.msys_cmd('cd "$(cygpath -u "$1")" && tools/windows/package.sh --lang es', [self.repo], "MSYS")
+            steps.append(Step("tools/windows/package.sh --lang es", "package", a, e))
+        else:
+            a, e = self.msys_cmd('export OMP_NUM_THREADS="$2"; cd "$(cygpath -u "$1")" && tools/windows/build.sh', [self.repo, jobs], "MSYS")
+            steps.append(Step("tools/windows/build.sh", "tools", a, e, stage_rules=bash_rules))
+            a, e = self.msys_cmd('cd "$(cygpath -u "$1")" && tools/windows/package.sh', [self.repo], "MSYS")
+            steps.append(Step("tools/windows/package.sh", "package", a, e))
         out = clean_path(opts.get("dir") or self.default_dir(), "Install folder", no_space=False)
         repo_n = os.path.normcase(os.path.abspath(self.repo))
         if os.path.normcase(os.path.abspath(out)) == repo_n or os.path.normcase(os.path.abspath(out)).startswith(repo_n + os.sep):
             raise ValueError("The install folder must be outside the source folder.")
-        steps.append(Step("Copy the game to the install folder (saves and settings are kept)", "package", [], func=lambda task: install_windows_result(task, self.repo, out)))
+        steps.append(Step("Copy the game to the install folder (saves and settings are kept)", "package", [], func=lambda task: install_windows_result(task, self.repo, out, lang=lang)))
         stages = ["prereq"] + (["install"] if (not have_msys or need_pkgs) else []) + ["files", "tools", "assets", "deps", "compile", "link", "package"]
         meta = {"target": "windows", "dir": out, "logdir": os.path.join(self.repo, "build-win", "builder-logs"),
-                "low": low}
-        return "Windows build", stages, steps, meta
+                "low": low, "lang": lang}
+        return "Windows build" + (" (Spanish)" if lang == "es" else ""), stages, steps, meta
 
-    def _plan_linux(self, rom, jobs, low, opts):
+    def _plan_linux(self, rom, jobs, low, opts, lang="en"):
         d = clean_path(opts.get("dir") or self.default_dir(), "Install folder", no_space=False)
         parts = opts.get("parts_dir") or ""
         if not parts and " " in d:                    # a build inside a folder with a space fails: it goes next to it
@@ -453,6 +470,8 @@ class Builder:
                 raise ValueError("Prerequisites missing: " + "; ".join("%s (%s)" % (c["label"], c["detail"]) for c in blockers))
         argv = ["bash", os.path.join(self.repo, "tools", "deck", "build_deck.sh"), "--dir", d,
                 "--jobs", str(jobs), "--container", container]
+        if lang == "es":
+            argv += ["--lang", "es"]
         if parts:
             argv += ["--parts-dir", parts]
         if rom:
@@ -467,8 +486,8 @@ class Builder:
         stages = ["prereq", "container", "deps", "files", "compile", "link", "package"] + (["test"] if opts.get("run_test") else [])
         steps = [Step("tools/deck/build_deck.sh", "prereq", argv, {}, stage_rules=rules)]
         meta = {"target": "linux32", "dir": d, "parts": parts or d, "logdir": os.path.join(d, "builder-logs"), "low": low,
-                "container": container}
-        return "Linux / Steam Deck build", stages, steps, meta
+                "container": container, "lang": lang}
+        return "Linux / Steam Deck build" + (" (Spanish)" if lang == "es" else ""), stages, steps, meta
 
     # ----- repository
     def set_repo(self, path):
@@ -883,20 +902,23 @@ class Builder:
     def collect_result(self, task):
         meta = task.meta
         if meta.get("target") == "windows":
-            d = meta.get("dir") or os.path.join(self.repo, "dist-win")
+            dist_dir = "dist-win-es" if meta.get("lang") == "es" else "dist-win"
+            zip_name = "pokeemerald-win-es.zip" if meta.get("lang") == "es" else "pokeemerald-win.zip"
+            d = meta.get("dir") or os.path.join(self.repo, dist_dir)
             exe = os.path.join(d, "pokeemerald.exe")
-            zp = os.path.join(self.repo, "pokeemerald-win.zip")
+            zp = os.path.join(self.repo, zip_name)
             ok = os.path.isfile(exe) and os.path.isdir(os.path.join(d, "app0"))
             return {"ok": ok, "target": "windows", "folder": d, "exe": exe, "zip": zp if os.path.isfile(zp) else None,
-                    "problem": None if ok else "dist-win/pokeemerald.exe or app0 is missing",
+                    "problem": None if ok else "%s/pokeemerald.exe or app0 is missing" % dist_dir,
                     "launch": ok, "savedir": os.path.join(d, "userdata", "saves"), "log": task.logfile}
         if meta.get("target") == "linux32":
             d = meta["dir"]
-            dist = os.path.join(meta.get("parts") or d, "build", "dist")
+            build_sub = "build-es" if meta.get("lang") == "es" else "build"
+            dist = os.path.join(meta.get("parts") or d, build_sub, "dist")
             launcher = os.path.join(d, "emerald-launch.sh")
             ok = os.path.isfile(os.path.join(dist, "pokeemerald")) and os.path.isfile(launcher)
             return {"ok": ok, "target": "linux32", "folder": dist, "launcher": launcher, "zip": None,
-                    "problem": None if ok else "build/dist/pokeemerald or emerald-launch.sh is missing",
+                    "problem": None if ok else "%s/dist/pokeemerald or emerald-launch.sh is missing" % build_sub,
                     "launch": ok, "savedir": os.path.join(d, "userdata", "saves"), "log": task.logfile,
                     "container": task.meta.get("container")}
         return {"ok": True}
@@ -932,11 +954,12 @@ class Builder:
         raise ValueError("unknown action")
 
 
-def install_windows_result(task, repo, out):
-    """Copy repo/dist-win to the install folder. Existing saves and settings are never overwritten."""
-    src = os.path.join(repo, "dist-win")
+def install_windows_result(task, repo, out, lang="en"):
+    """Copy repo/dist-win (or dist-win-es) to the install folder. Existing saves and settings are never overwritten."""
+    dist_dir = "dist-win-es" if lang == "es" else "dist-win"
+    src = os.path.join(repo, dist_dir)
     if not os.path.isfile(os.path.join(src, "pokeemerald.exe")):
-        raise RuntimeError("dist-win/pokeemerald.exe is missing; the package step did not finish")
+        raise RuntimeError("%s/pokeemerald.exe is missing; the package step did not finish" % dist_dir)
     n = kept = 0
     for root, _, files in os.walk(src):
         rel_root = os.path.relpath(root, src)
