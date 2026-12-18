@@ -34,6 +34,7 @@
 static void UsageAndExit(const char *program);
 
 Charmap* g_charmap;
+std::string g_overlayDir;
 
 void PrintAsmBytes(unsigned char *s, int length)
 {
@@ -147,7 +148,7 @@ const char* GetFileExtension(const char* filename)
 
 static void UsageAndExit(const char *program)
 {
-    std::fprintf(stderr, "Usage: %s [-i] [-e] SRC_FILE CHARMAP_FILE\nwhere -i denotes if input is from stdin\n      -e enables enum handling\n", program);
+    std::fprintf(stderr, "Usage: %s [-i] [-e] [-O OVERLAY_DIR] SRC_FILE CHARMAP_FILE\nwhere -i denotes if input is from stdin\n      -e enables enum handling\n      -O searches OVERLAY_DIR first for included and incbin files\n", program);
     std::exit(EXIT_FAILURE);
 }
 
@@ -159,8 +160,8 @@ int main(int argc, char **argv)
     bool isStdin = false;
     bool doEnum = false;
 
-    /* preproc [-i] [-e] SRC_FILE CHARMAP_FILE */
-    while ((opt = getopt(argc, argv, "ie")) != -1)
+    /* preproc [-i] [-e] [-O OVERLAY_DIR] SRC_FILE CHARMAP_FILE */
+    while ((opt = getopt(argc, argv, "ieO:")) != -1)
     {
         switch (opt)
         {
@@ -169,6 +170,9 @@ int main(int argc, char **argv)
             break;
         case 'e':
             doEnum = true;
+            break;
+        case 'O':
+            g_overlayDir = optarg;
             break;
         default:
             UsageAndExit(argv[0]);
