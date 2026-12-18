@@ -25,6 +25,7 @@ Format v3 (little endian), read by src/platform/ui/ui_assets.c:
     spriteCount x { u16 id, u16 x, u16 y, u16 w, u16 h }
     texW * texH x u16 RGBA5551 (as GL_UNSIGNED_SHORT_5_5_5_1: R in bits 15-11, alpha in bit 0)
 """
+import argparse
 import json
 import os
 import struct
@@ -128,7 +129,29 @@ def indexed(path, palette=None, crop=None):
     return out
 
 
-def sprite_list():
+def indexed_4bpp(raw, w_tiles, h_tiles, palette, crop=None):
+    """GBA 4bpp tile data -> RGBA, index 0 transparent, using a 16-colour palette."""
+    w, h = w_tiles * 8, h_tiles * 8
+    im = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+    px = im.load()
+    for ty in range(h_tiles):
+        for tx in range(w_tiles):
+            base = (ty * w_tiles + tx) * 32
+            for py in range(8):
+                for ix in range(0, 8, 2):
+                    b = raw[base + py * 4 + ix // 2]
+                    c0 = b & 0x0F
+                    c1 = (b >> 4) & 0x0F
+                    if c0:
+                        px[tx * 8 + ix, ty * 8 + py] = palette[c0] + (255,)
+                    if c1:
+                        px[tx * 8 + ix + 1, ty * 8 + py] = palette[c1] + (255,)
+    if crop:
+        im = im.crop(crop)
+    return im
+
+
+def sprite_list(overlay=None):
     """(C name, RGBA image) in id order."""
     out = []
     for b in BALLS:
@@ -163,13 +186,28 @@ def sprite_list():
     for metal in ("silver", "gold"):
         for i in range(1, 8):
             out.append((f"FRONTIER_{metal.upper()}_{i}", Image.open(os.path.join(ASSETS, "medals", f"{metal}_{i}.png")).convert("RGBA")))
-    for row, name in enumerate(STATUS):
-        out.append(("STATUS_" + name, indexed(os.path.join(GFX, "interface", "status_icons.png"), crop=(0, row * 8, 32, row * 8 + 8))))
+    st_4bpp = os.path.join(overlay, "graphics", "interface", "status_icons.4bpp") if overlay else None
+    if st_4bpp and os.path.isfile(st_4bpp):
+        st_ref = Image.open(os.path.join(GFX, "interface", "status_icons.png"))
+        st_pal = [tuple(st_ref.getpalette()[i * 3:i * 3 + 3]) for i in range(16)]
+        st_full = indexed_4bpp(open(st_4bpp, "rb").read(), 4, 8, st_pal)
+        for row, name in enumerate(STATUS):
+            out.append(("STATUS_" + name, st_full.crop((0, row * 8, 32, row * 8 + 8))))
+    else:
+        for row, name in enumerate(STATUS):
+            out.append(("STATUS_" + name, indexed(os.path.join(GFX, "interface", "status_icons.png"), crop=(0, row * 8, 32, row * 8 + 8))))
     out.append(("HOLD_ITEM", indexed(os.path.join(GFX, "party_menu", "hold_icons.png"), crop=(0, 0, 8, 8))))
     out.append(("HOLD_MAIL", indexed(os.path.join(GFX, "party_menu", "hold_icons.png"), crop=(0, 8, 8, 16))))
     pals = {n: jasc(os.path.join(GFX, "types", f"move_types_{n}.pal")) for n in (1, 2, 3)}
-    for name, p in TYPES + CONTEST:
-        out.append(("TYPE_" + name.upper(), indexed(os.path.join(GFX, "types", name + ".png"), palette=pals[p])))
+    mt_4bpp = os.path.join(overlay, "graphics", "types", "move_types.4bpp") if overlay else None
+    if mt_4bpp and os.path.isfile(mt_4bpp):
+        mt_raw = open(mt_4bpp, "rb").read()
+        for idx, (name, p) in enumerate(TYPES + CONTEST):
+            chunk = mt_raw[idx * 256:(idx + 1) * 256]
+            out.append(("TYPE_" + name.upper(), indexed_4bpp(chunk, 4, 2, pals[p])))
+    else:
+        for name, p in TYPES + CONTEST:
+            out.append(("TYPE_" + name.upper(), indexed(os.path.join(GFX, "types", name + ".png"), palette=pals[p])))
     # Battle HUD: party status balls (normal, empty, status, fainted: the order of ball_display.png)
     # and the "already caught" ball of the wild foe's healthbox
     bi = os.path.join(GFX, "battle_interface")
@@ -186,6 +224,12 @@ def rgba5551(r, g, b, a):
 
 
 def main():
+    ap = argparse.ArgumentParser(description="Build UI2 sprite/font atlas.")
+    ap.add_argument("--overlay", default=None, help="Optional l10n overlay dir for localized 4bpp icons (status_icons, move_types)")
+    ap.add_argument("--output", default=OUT, help="Output path for ui_atlas.bin")
+    ap.add_argument("--no-header", action="store_true", help="Do not rewrite src/platform/ui/ui_sprite_ids.h")
+    args = ap.parse_args()
+
     meta = json.load(open(SRC_JSON, encoding="utf-8"))
     src = Image.open(SRC_PNG).convert("RGBA")
     atlas = Image.new("RGBA", (TEX_W, 2048), (0, 0, 0, 0))
@@ -220,7 +264,7 @@ def main():
         fonts.append((f["face"], f["px"], f["ascent"], f["lineH"], first, len(glyphs) - first))
 
     # Sprites, tallest first so they pack in few rows
-    named = sprite_list()
+    named = sprite_list(overlay=args.overlay)
     order = sorted(range(len(named)), key=lambda i: -named[i][1].height)
     cx, cy, row_h = 0, cy + row_h + 2, 0
     sprites = [None] * len(named)
@@ -244,29 +288,30 @@ def main():
     for y in range(tex_h):
         for x in range(TEX_W):
             out += struct.pack("<H", rgba5551(*atlas.getpixel((x, y))))
-    os.makedirs(os.path.dirname(OUT), exist_ok=True)
-    with open(OUT, "wb") as fh:
+    os.makedirs(os.path.dirname(os.path.abspath(args.output)), exist_ok=True)
+    with open(args.output, "wb") as fh:
         fh.write(out)
 
-    lines = ["// Generated by tools/ui2/build_atlas.py: ids of the fixed GBA sprites of assets/ui2/ui_atlas.bin.",
-             "// Do not edit; run the script again after changing its sprite list.", "",
-             "#ifndef UI_SPRITE_IDS_H", "#define UI_SPRITE_IDS_H", "", "enum UiSpriteId", "{"]
-    lines += [f"    UI_SPR_{name} = {i}," for i, (name, _) in enumerate(named)]
-    lines += [f"    UI_SPR_COUNT = {len(named)}", "};", "",
-              "// First ids of the runs indexed by game constants",
-              "#define UI_SPR_STATUS_FIRST UI_SPR_STATUS_PSN       // + STATUS row (PSN, PAR, SLP, FRZ, BRN, PKRS, FNT)",
-              "#define UI_SPR_TYPE_FIRST UI_SPR_TYPE_NORMAL        // + TYPE_* (pokemon.h)",
-              "#define UI_SPR_CONTEST_FIRST UI_SPR_TYPE_CONTEST_COOL   // + CONTEST_CATEGORY_*",
-              "#define UI_SPR_BADGE_FIRST UI_SPR_BADGE_1",
-              "#define UI_SPR_BAG_MALE_FIRST UI_SPR_BAG_MALE_1     // + pocket (ITEMS_POCKET..KEYITEMS_POCKET)",
-              "#define UI_SPR_BAG_FEMALE_FIRST UI_SPR_BAG_FEMALE_1",
-              "#define UI_SPR_PHONE_FIRST UI_SPR_PHONE_0           // + frame (0..7)",
-              "#define UI_SPR_RIBBON_FIRST UI_SPR_RIBBON_0         // + ribbon id (constants/pokemon.h)",
-              "#define UI_SPR_BATTLE_BALL_FIRST UI_SPR_BATTLE_BALL_OK   // + OK, EMPTY, STATUS, FAINTED",
-              "", "#endif", ""]
-    with open(OUT_H, "w", encoding="utf-8", newline="\n") as fh:
-        fh.write("\n".join(lines))
-    print(f"{OUT}: {TEX_W}x{tex_h}, {len(fonts)} fonts, {len(glyphs)} glyphs, {len(sprites)} sprites, {len(out)} bytes")
+    if not args.no_header:
+        lines = ["// Generated by tools/ui2/build_atlas.py: ids of the fixed GBA sprites of assets/ui2/ui_atlas.bin.",
+                 "// Do not edit; run the script again after changing its sprite list.", "",
+                 "#ifndef UI_SPRITE_IDS_H", "#define UI_SPRITE_IDS_H", "", "enum UiSpriteId", "{"]
+        lines += [f"    UI_SPR_{name} = {i}," for i, (name, _) in enumerate(named)]
+        lines += [f"    UI_SPR_COUNT = {len(named)}", "};", "",
+                  "// First ids of the runs indexed by game constants",
+                  "#define UI_SPR_STATUS_FIRST UI_SPR_STATUS_PSN       // + STATUS row (PSN, PAR, SLP, FRZ, BRN, PKRS, FNT)",
+                  "#define UI_SPR_TYPE_FIRST UI_SPR_TYPE_NORMAL        // + TYPE_* (pokemon.h)",
+                  "#define UI_SPR_CONTEST_FIRST UI_SPR_TYPE_CONTEST_COOL   // + CONTEST_CATEGORY_*",
+                  "#define UI_SPR_BADGE_FIRST UI_SPR_BADGE_1",
+                  "#define UI_SPR_BAG_MALE_FIRST UI_SPR_BAG_MALE_1     // + pocket (ITEMS_POCKET..KEYITEMS_POCKET)",
+                  "#define UI_SPR_BAG_FEMALE_FIRST UI_SPR_BAG_FEMALE_1",
+                  "#define UI_SPR_PHONE_FIRST UI_SPR_PHONE_0           // + frame (0..7)",
+                  "#define UI_SPR_RIBBON_FIRST UI_SPR_RIBBON_0         // + ribbon id (constants/pokemon.h)",
+                  "#define UI_SPR_BATTLE_BALL_FIRST UI_SPR_BATTLE_BALL_OK   // + OK, EMPTY, STATUS, FAINTED",
+                  "", "#endif", ""]
+        with open(OUT_H, "w", encoding="utf-8", newline="\n") as fh:
+            fh.write("\n".join(lines))
+    print(f"{args.output}: {TEX_W}x{tex_h}, {len(fonts)} fonts, {len(glyphs)} glyphs, {len(sprites)} sprites, {len(out)} bytes")
 
 
 if __name__ == "__main__":

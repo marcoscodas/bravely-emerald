@@ -415,13 +415,15 @@ void VitaUiArt_AsciiToGba(const char *const ascii, uint8_t *const outGba, const 
             case 0xADU: outGba[d++] = CHAR_i_ACUTE; break; // í
             case 0xB3U: outGba[d++] = CHAR_o_ACUTE; break; // ó
             case 0xBAU: outGba[d++] = CHAR_u_ACUTE; break; // ú
-            case 0xB1U: outGba[d++] = 0x69U; break;        // ñ
+            case 0xBCU: outGba[d++] = CHAR_u_DIAERESIS; break; // ü
+            case 0xB1U: outGba[d++] = CHAR_n_TILDE; break; // ñ
             case 0x81U: outGba[d++] = CHAR_A_ACUTE; break; // Á
             case 0x89U: outGba[d++] = CHAR_E_ACUTE; break; // É
             case 0x8DU: outGba[d++] = CHAR_I_ACUTE; break; // Í
             case 0x93U: outGba[d++] = CHAR_O_ACUTE; break; // Ó
             case 0x9AU: outGba[d++] = CHAR_U_ACUTE; break; // Ú
-            case 0x91U: outGba[d++] = 0x68U; break;        // Ñ
+            case 0x9CU: outGba[d++] = CHAR_U_DIAERESIS; break; // Ü
+            case 0x91U: outGba[d++] = CHAR_N_TILDE; break; // Ñ
             case 0x97U: outGba[d++] = CHAR_MULT_SIGN; break; // ×
             default:    outGba[d++] = CHAR_SPACE; break;
             }

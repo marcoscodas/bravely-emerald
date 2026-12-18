@@ -23,7 +23,11 @@ FONTS = os.path.join(HERE, "fonts")
 URL = "http://localhost:8765/_tools/theme_font_bake.html"
 BROWSERS = [r"C:\Program Files\BraveSoftware\Brave-Browser\Application\brave.exe",
             r"C:\Program Files\Google\Chrome\Application\chrome.exe",
-            r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe"]
+            r"C:\Program Files (x86)\Microsoft\Edge\Application\msedge.exe",
+            "/usr/bin/brave-browser",
+            "/usr/bin/chromium",
+            "/usr/bin/chromium-browser",
+            "/usr/bin/google-chrome"]
 # Pixel font of each role in ui_fonts.json: (face, px)
 ROLE_REF = {16: (0, 16), 24: (0, 24), 32: (1, 32), 40: (1, 40)}
 

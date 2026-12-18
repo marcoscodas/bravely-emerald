@@ -15,8 +15,8 @@ const FACES = [
   { id: 0, family: 'Press Start 2P', sizes: [16, 24] },
   { id: 1, family: 'VT323', sizes: [18, 20, 24, 28, 32, 40] },
 ];
-// Latin-1 subset the UI needs now; game strings are converted from the GBA charmap to these.
-const CHARS = (() => { let s = ''; for (let c = 32; c < 127; c++) s += String.fromCharCode(c); return s + 'éÉ·×'; })();
+// Latin-1 subset the UI needs (English + Spanish); game strings are converted from the GBA charmap to these.
+const CHARS = (() => { let s = ''; for (let c = 32; c < 127; c++) s += String.fromCharCode(c); return s + 'áéíóúüñÁÉÍÓÚÜÑ¡¿ºª·×'; })();
 
 async function bakeFonts() {
   await document.fonts.load('16px "Press Start 2P"');
@@ -46,6 +46,13 @@ async function bakeFonts() {
     out.push({ face: face.id, family: face.family, px, ascent, descent, lineH: ascent + descent, glyphs });
   }
   return JSON.stringify(out);
+}
+if (location.search.includes('auto=1')) {
+  const pre = document.createElement('pre');
+  pre.id = 'out';
+  pre.textContent = 'baking';
+  document.body.appendChild(pre);
+  bakeFonts().then(json => { pre.textContent = json; });
 }
 </script>
 </body>

@@ -25,7 +25,7 @@ const FACES = [
   { id: 8, css: 'italic 800 SIZEpx "Exo 2"',          roles: { 16: 20, 24: 30 } },
   { id: 9, css: '700 SIZEpx "Exo 2"',                 roles: { 32: 22, 40: 26 } },
 ];
-const CHARS = (() => { let s = ''; for (let c = 32; c < 127; c++) s += String.fromCharCode(c); return s + 'éÉ·×'; })();
+const CHARS = (() => { let s = ''; for (let c = 32; c < 127; c++) s += String.fromCharCode(c); return s + 'áéíóúüñÁÉÍÓÚÜÑ¡¿ºª·×'; })();
 
 async function bake() {
   for (const f of FACES) for (const size of Object.values(f.roles)) await document.fonts.load(f.css.replace('SIZE', size));
