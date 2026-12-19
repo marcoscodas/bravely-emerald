@@ -76,7 +76,11 @@ ifeq (,$(filter generated clean-assets,$(MAKECMDGOALS)))
 SCANNED := $(shell for f in $(C_SRCS) $(GFLIB_SRCS); do $(SCANINC) -I include -I gflib $$f; done; \
                    for f in $(ASM_SRCS); do $(SCANINC) -I include -I "" $$f; done | tr -d '\r')
 endif
-BINARY_ASSETS := $(sort $(filter $(ASSET_EXTS),$(SCANNED)))
+# scaninc ignores #if, so it also lists assets that only exist in the Spanish overlay
+# (src/credits.c INCBINs graphics/credits/spanish_the_end.bin.lz under GAME_LANGUAGE == LANGUAGE_SPANISH).
+# They come from <build>/l10n through preproc -O, never from the repository, so do not build them here.
+L10N_OVERLAY_ASSETS := graphics/credits/spanish_the_end.bin.lz
+BINARY_ASSETS := $(filter-out $(L10N_OVERLAY_ASSETS),$(sort $(filter $(ASSET_EXTS),$(SCANNED))))
 MID_ASM       := $(MID_SRCS:%.mid=%.s)
 MAP_INCS      := $(MAP_CONNECTIONS) $(MAP_EVENTS) $(MAP_HEADERS) \
                  $(MAPS_DIR)/headers.inc $(MAPS_DIR)/groups.inc $(MAPS_DIR)/connections.inc $(MAPS_DIR)/events.inc \
