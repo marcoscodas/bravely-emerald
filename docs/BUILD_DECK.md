@@ -49,8 +49,8 @@ get contains Nintendo's data. Use it for yourself and **do not share it**.
 
 ## Add it to Steam (Game Mode)
 
-The game runs inside the build container, so the thing to add is the launcher script, not the
-`pokeemerald` file.
+Add the launcher script, not the `pokeemerald` file. The launcher decides where the game runs (see
+[Does the game need the container?](#does-the-game-need-the-container)).
 
 1. In Desktop Mode open **Steam**, then *Games > Add a Non-Steam Game to My Library*.
 2. Pick **Pokemon Emerald (Deck)** in the list. (If it is not listed, press *Browse*, choose the
@@ -59,8 +59,9 @@ The game runs inside the build container, so the thing to add is the launcher sc
 4. Switch back to Game Mode (the *Return to Gaming Mode* icon on the desktop). The game is in
    *Non-Steam* in the library.
 
-The launcher sets `DISPLAY`, `XAUTHORITY` and `XDG_RUNTIME_DIR` itself and starts the game in the
-container with `distrobox enter`. If the build container is missing, the launcher exits with an error.
+The launcher sets `DISPLAY`, `XAUTHORITY` and `XDG_RUNTIME_DIR` itself and starts the game either on
+your computer or in the container with `distrobox enter`. If the game needs the container and it is missing,
+the launcher exits with an error.
 Starting from Game Mode has not been checked by the people who wrote this guide: if it does not
 start there, see Troubleshooting and report it.
 
@@ -118,10 +119,26 @@ bash tools/deck/build_deck.sh
 
 Only what changed is rebuilt, and your saves and settings stay.
 
+## Does the game need the container?
+
+It depends on your computer, and the script tells you at the end ("Container:" line of the summary).
+
+- **Your computer can run the game itself.** The launcher starts it directly. The container is then only
+  needed to build or rebuild; you may remove it to free disk space (`distrobox rm emerald-build`), and running
+  the script again creates it again. This needs the 32-bit loader and libraries on your computer, a glibc at
+  least as new as the build container's, 32-bit X11 or Wayland libraries and a 32-bit audio library
+  (PipeWire, PulseAudio or ALSA). The check is `tools/deck/host_check.sh`.
+- **Your computer cannot.** The launcher starts the game inside the container, and the summary says **keep the
+  container**: removing it stops the game until you run the script again. The summary gives the reason.
+
+`EMERALD_CONTAINER=1 ~/emerald-deck/emerald-launch.sh` forces the container. I have not checked which of the
+two applies on a stock SteamOS; the summary of your build says.
+
 ## Uninstall
 
 Delete `~/emerald-deck` (or your `--dir`), the clone, `~/.local/share/applications/pokemon-emerald-deck.desktop`,
-and the container: `distrobox rm --force emerald-build`.
+and the container if you have it: `distrobox rm --force emerald-build`. Removing the container breaks the game on a computer that
+needs it (see above).
 
 ## Troubleshooting
 

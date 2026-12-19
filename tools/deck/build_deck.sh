@@ -336,27 +336,37 @@ note "game folder: $DIST"
 # ------------------------------------------------------------------ 6. launcher
 say "6/6 Launcher"
 LAUNCH="$DIR/emerald-launch.sh"
-cat > "$LAUNCH" <<LAUNCHER
+{
+    cat <<LAUNCH_HEAD
 #!/bin/sh
-# Starts Pokemon Emerald (Deck build) inside the build container. Extra arguments are KEY=VALUE
-# environment settings for the game, e.g. ./emerald-launch.sh DECK_GL_DEBUG=1
+# Starts Pokemon Emerald (Deck build). On a computer that can run the 32-bit game itself it starts on the computer;
+# otherwise it starts inside the build container (which must then stay). EMERALD_CONTAINER=1 forces the container.
+# Extra arguments are KEY=VALUE environment settings for the game, e.g. ./emerald-launch.sh DECK_GL_DEBUG=1
 container='$CONTAINER'
-if ! containers=\$(distrobox list); then
+dist='$DIST'
+LAUNCH_HEAD
+    cat "$REPO/tools/deck/host_check.sh"
+    cat <<'LAUNCH_TAIL'
+cd "$dist" || exit 1
+export DISPLAY="${DISPLAY:-:0}"
+if [ -z "${XAUTHORITY:-}" ]; then XAUTHORITY="$(ls /run/user/$(id -u)/xauth_* 2>/dev/null | head -1)"; export XAUTHORITY; fi
+export XDG_RUNTIME_DIR="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}"
+if deck_host_can_run; then
+    exec env "$@" ./run.sh
+fi
+if ! containers=$(distrobox list); then
     printf 'ERROR: could not list Distrobox containers. Check that Distrobox and its container engine are available.\n' >&2
     exit 1
 fi
-if ! printf '%s\n' "\$containers" | awk -F'|' 'NR > 1 { gsub(/ /, "", \$2); print \$2 }' | grep -Fxq -- "\$container"; then
-    printf "ERROR: Build container '%s' is missing. Run the builder again.\n" "\$container" >&2
+if ! printf '%s\n' "$containers" | awk -F'|' 'NR > 1 { gsub(/ /, "", $2); print $2 }' | grep -Fxq -- "$container"; then
+    printf "ERROR: Build container '%s' is missing. This computer cannot run the game without it (%s). Run the builder again.\n" "$container" "$DECK_HOST_WHY" >&2
     exit 1
 fi
-export DISPLAY="\${DISPLAY:-:0}"
-if [ -z "\${XAUTHORITY:-}" ]; then XAUTHORITY="\$(ls /run/user/\$(id -u)/xauth_* 2>/dev/null | head -1)"; export XAUTHORITY; fi
-export XDG_RUNTIME_DIR="\${XDG_RUNTIME_DIR:-/run/user/\$(id -u)}"
-cd '$DIST' || exit 1
-DBX_NON_INTERACTIVE=0 exec distrobox enter --name "\$container" --no-tty -- env "\$@" DISPLAY="\$DISPLAY" XAUTHORITY="\$XAUTHORITY" XDG_RUNTIME_DIR="\$XDG_RUNTIME_DIR" ./run.sh <<'DISTROBOX_INPUT'
+DBX_NON_INTERACTIVE=0 exec distrobox enter --name "$container" --no-tty -- env "$@" DISPLAY="$DISPLAY" XAUTHORITY="$XAUTHORITY" XDG_RUNTIME_DIR="$XDG_RUNTIME_DIR" ./run.sh <<'DISTROBOX_INPUT'
 n
 DISTROBOX_INPUT
-LAUNCHER
+LAUNCH_TAIL
+} > "$LAUNCH"
 chmod +x "$LAUNCH"
 APPS="$HOME/.local/share/applications"
 mkdir -p "$APPS"
@@ -407,6 +417,14 @@ if [ "$RUN" -eq 1 ]; then
     fi
 fi
 
+# Does this computer run the game by itself, or does it need the build container? (the launcher decides the same way)
+HOST_WHY=$(cd "$DIST" && . "$REPO/tools/deck/host_check.sh" && { deck_host_can_run && echo OK || echo "$DECK_HOST_WHY"; })
+if [ "$HOST_WHY" = OK ]; then
+    CONTAINER_NOTE="The launcher starts the game on this computer, not in a container. The container '$CONTAINER' is only needed to build or rebuild the game: you may remove it to free disk space ('distrobox rm $CONTAINER'); running this script again creates it again. EMERALD_CONTAINER=1 $LAUNCH starts the game in the container instead."
+else
+    CONTAINER_NOTE="KEEP the container '$CONTAINER': this computer cannot run the game by itself ($HOST_WHY), so the launcher starts it inside the container. If you remove the container the game stops working until you run this script again."
+fi
+
 cat <<SUMMARY
 
 ==========================================================
@@ -416,6 +434,7 @@ cat <<SUMMARY
    Saves/config: $DIR/userdata  (settings.txt, saves/)
    Launcher    : $LAUNCH
    Start-up test: $RESULT
+   Container   : $CONTAINER_NOTE
 
  Next steps
    - Play now (Desktop Mode): $LAUNCH

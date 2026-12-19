@@ -22,7 +22,11 @@ host_file() {
     [ -f "$f" ] && printf '%s' "$f"
 }
 
-if [ -e "${DECK_NVIDIA_PROC:-/proc/driver/nvidia/version}" ]; then
+# Only inside the build container: on the computer itself the loader finds the driver's 32-bit libraries, and there
+# is no /run/host to read them from. DECK_HOST_ROOT (set by the tests) also turns this on.
+in_container() { [ -e /run/.containerenv ] || [ -e /.dockerenv ] || [ -n "${CONTAINER_ID:-}" ]; }
+
+if { in_container || [ -n "${DECK_HOST_ROOT:-}" ]; } && [ -e "${DECK_NVIDIA_PROC:-/proc/driver/nvidia/version}" ]; then
     host=${DECK_HOST_ROOT:-/run/host}
     links=$PWD/nvidia32
     rm -rf "$links"
