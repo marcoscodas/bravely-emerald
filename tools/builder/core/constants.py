@@ -43,7 +43,7 @@ def pacman_install_script(flags_first=False):
     base = 'pacman --noconfirm -S --needed "$@"' if flags_first else 'pacman --noconfirm --needed -S "$@"'
     return base + pinned_install_script()
 
-APP_VERSION = "1.0.3"
+APP_VERSION = "1.5.0"
 MSYS_DEFAULT_ROOT = "C:\\msys64"
 SDL2_VERSION = "2.32.10"
 SDL2_IMAGE_VERSION = "2.8.12"
