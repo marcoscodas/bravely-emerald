@@ -4,6 +4,8 @@ This fork builds for the **Steam Deck** and **Windows**. Follow the guide for yo
 
 - Steam Deck: [BUILD_DECK.md](BUILD_DECK.md) (one script, `tools/deck/build_deck.sh`).
 - Windows (32-bit, MSYS2): [WINDOWS_BUILD.md](WINDOWS_BUILD.md).
+- macOS (the Windows build, cross-compiled and run through Wine): [MACOS_BUILD.md](MACOS_BUILD.md)
+  (one script, `tools/macos/build.sh`).
 
 PS Vita builds are not covered here (the Vita code lineage remains in the tree).
 

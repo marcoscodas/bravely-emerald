@@ -119,3 +119,6 @@ tools/builder/dist-builder/
 tools/builder/build-builder/
 tools/builder/smoke.txt
 tools/builder/bundle/
+
+# macOS build (tools/macos/build.sh): toolchain, downloads, output
+build-mac/
