@@ -10,7 +10,7 @@ KNOWN_ERRORS = [
      "sets DISPLAY and XAUTHORITY itself."),
     (r"Python 3 with Pillow is needed|No module named '?PIL",
      "Python Pillow is missing.",
-     "Windows: install the 'mingw-w64-x86_64-python-pillow' package (Prerequisites, Install). Linux: the build "
+     "Windows: use the builder's Prerequisites, Install (MSYS2 removed mingw-w64-x86_64-python-pillow from its mingw64 repository, so the builder installs a pinned copy; see docs/WINDOWS_BUILD.md). Linux: the build "
      "installs python-pillow in the container; outside it run 'pip install pillow'."),
     (r"png\.h: No such file|libpng not found",
      "libpng headers were not there yet.",

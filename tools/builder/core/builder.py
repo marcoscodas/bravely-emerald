@@ -11,7 +11,7 @@ import threading
 import time
 import urllib.request
 
-from .constants import (DOWNLOAD_MB, SDL2_VERSION, SDL2_IMAGE_VERSION, MSYS_PACKAGES, MSYS_INSTALLER_URL, MSYS_INSTALLER_FILE, MSYS_INSTALLER_SHA256, MIN_FREE_GB, HARD_MIN_FREE_GB,
+from .constants import (DOWNLOAD_MB, SDL2_VERSION, SDL2_IMAGE_VERSION, MSYS_PACKAGES, MSYS_PINNED_PACKAGES, pacman_install_script, MSYS_INSTALLER_URL, MSYS_INSTALLER_FILE, MSYS_INSTALLER_SHA256, MIN_FREE_GB, HARD_MIN_FREE_GB,
                         CONTAINER_RE)
 from .errors import container_hint, explain
 from .host import detect_host
@@ -258,7 +258,7 @@ class Builder:
                   'n=$(pacman -Sg "$p" 2>/dev/null | wc -l); '
                   '[ "$n" -gt 0 ] && [ "$(pacman -Qg "$p" 2>/dev/null | wc -l)" -eq "$n" ] && continue; '
                   'echo "MISSING $p"; done')
-        argv, env = self.msys_cmd(script, MSYS_PACKAGES)
+        argv, env = self.msys_cmd(script, MSYS_PACKAGES + [n for n, _f, _s in MSYS_PINNED_PACKAGES])
         try:
             p = subprocess.run(argv, env=dict(os.environ, **env), capture_output=True, text=True, timeout=180,
                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
@@ -340,7 +340,7 @@ class Builder:
             if not os.path.isfile(self.msys_bash()):
                 raise ValueError(MSYS2_MISSING)
             s1, e1 = self.msys_cmd('pacman --noconfirm -Syu')
-            s2, e2 = self.msys_cmd('pacman --noconfirm -S --needed "$@"', MSYS_PACKAGES)
+            s2, e2 = self.msys_cmd(pacman_install_script(True), MSYS_PACKAGES)
             return "Install MSYS2 packages", ["packages"], [
                 Step("pacman -Syu (system update; may report that a restart of MSYS2 is needed, that is fine)", "packages", s1, e1,
                      tolerate=lambda lines: True),
@@ -411,7 +411,7 @@ class Builder:
         if need_pkgs:
             sync = lambda task: self._pacman_sync(task)
             steps.append(Step("Update MSYS2 (repeated until pacman has nothing left to do)", "install", [], func=sync))
-            s2, e2 = self.msys_cmd('pacman --noconfirm --needed -S "$@"', MSYS_PACKAGES)
+            s2, e2 = self.msys_cmd(pacman_install_script(), MSYS_PACKAGES)
             steps.append(Step("Install the missing build packages (retried up to 3 times if a mirror times out)", "install", s2, e2, retries=3))
         else:
             steps.append(noted("all %d MSYS2 packages are installed: no pacman run" % len(MSYS_PACKAGES)))

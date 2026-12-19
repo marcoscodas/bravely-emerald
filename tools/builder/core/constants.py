@@ -12,8 +12,37 @@ MSYS_PACKAGES = [                       # docs/WINDOWS_BUILD.md, Rebuild step 1
     "make", "git", "cmake", "tar", "patch", "diffutils", "python", "zip", "unzip",
     "mingw-w64-i686-toolchain", "mingw-w64-i686-cmake", "mingw-w64-i686-ninja",
     "mingw-w64-x86_64-gcc", "mingw-w64-x86_64-libpng", "mingw-w64-x86_64-pkgconf",
-    "mingw-w64-x86_64-python-pillow",
 ]
+# MSYS2 is phasing out its MINGW64 environment (https://www.msys2.org/news/, 2026-03-15 and 2026-10-24) and has dropped
+# these two from the mingw64 repository, so `pacman -S` answers "target not found". The package files stay on
+# repo.msys2.org, so they are installed from there, checked against these SHA-256 sums, in this order (Pillow needs
+# libraqm). Python Pillow 13.0.0 is built for Python 3.14: a stopgap until the host tools move to UCRT64.
+MSYS_PINNED_BASE = "https://repo.msys2.org/mingw/mingw64"
+MSYS_PINNED_PACKAGES = [                # (package name, file on MSYS_PINNED_BASE, sha256 of the file)
+    ("mingw-w64-x86_64-libraqm", "mingw-w64-x86_64-libraqm-0.11.0-1-any.pkg.tar.zst",
+     "6d3b67be482b20a6bc1bec30b4fdf54dfee4731cf9ca1ece3c8398e76bc27b2b"),
+    ("mingw-w64-x86_64-python-pillow", "mingw-w64-x86_64-python-pillow-13.0.0-1-any.pkg.tar.zst",
+     "43bfd8de0cb4523f23f32e64cb7c923810a09e37257e06e579ccff072d7944e9"),
+]
+
+
+def pinned_install_script():
+    """Shell text appended to the pacman install script: download, check and install the pinned packages."""
+    parts = ['d=$(mktemp -d)', 'cd "$d"']
+    for _name, f, sha in MSYS_PINNED_PACKAGES:
+        url = "%s/%s" % (MSYS_PINNED_BASE, f)
+        parts.append('curl -fsSL --retry 3 --retry-delay 5 -o %s %s' % (f, url))
+        parts.append('curl -fsSL --retry 3 --retry-delay 5 -o %s.sig %s.sig' % (f, url))
+        parts.append('echo "%s  %s" | sha256sum -c -' % (sha, f))
+    parts.append('pacman --noconfirm --needed -U %s' % " ".join(f for _n, f, _s in MSYS_PINNED_PACKAGES))
+    return " && ( set -e; " + "; ".join(parts) + " )"
+
+
+def pacman_install_script(flags_first=False):
+    """The install step's script: the repository packages (arguments), then the pinned ones."""
+    base = 'pacman --noconfirm -S --needed "$@"' if flags_first else 'pacman --noconfirm --needed -S "$@"'
+    return base + pinned_install_script()
+
 APP_VERSION = "1.0.3"
 MSYS_DEFAULT_ROOT = "C:\\msys64"
 SDL2_VERSION = "2.32.10"
