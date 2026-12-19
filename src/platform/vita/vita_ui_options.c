@@ -40,6 +40,17 @@ static int32_t sRemapWaitingAction = -1;
 static bool sQuitConfirmOpen = false;
 
 static const uint8_t sDefaultButtonBits[VITA_ACTION_COUNT] = { 4, 5, 8, 9, 10, 11, 7, 6 };
+#if GAME_LANGUAGE == LANGUAGE_SPANISH
+static const char *const sActionLabels[VITA_ACTION_COUNT] = {
+    "BOTÓN A", "BOTÓN B", "BOTÓN L", "BOTÓN R",
+    "START", "SELECT", "AVANCE RÁP.", "OPCIONES RÁP."
+};
+static const char *const sPhysBtnNames[16] = {
+    "ARRIBA", "ABAJO", "IZQ.", "DER.",
+    "CRUZ", "CÍRCULO", "CUADRADO", "TRIÁNG.",
+    "L", "R", "START", "SELECT", "RS ARR.", "RS ABJ.", "RS IZQ.", "RS DER."
+};
+#else
 static const char *const sActionLabels[VITA_ACTION_COUNT] = {
     "A BUTTON", "B BUTTON", "L SHOULDER", "R SHOULDER",
     "START", "SELECT", "FAST FORWARD", "QUICK OPTIONS"
@@ -49,12 +60,31 @@ static const char *const sPhysBtnNames[16] = {
     "CROSS", "CIRCLE", "SQUARE", "TRIANGLE",
     "L", "R", "START", "SELECT", "RS UP", "RS DOWN", "RS LEFT", "RS RIGHT"
 };
+#endif
 
 static int32_t BuildTabRows(const uint8_t tab, OptRow *out, const int32_t maxRows)
 {
     int32_t n = 0;
     if (tab == VITA_TAB_GENERAL)
     {
+#if GAME_LANGUAGE == LANGUAGE_SPANISH
+        static const char *const sCoreNames[6] = {
+            "VELOC. TEXTO", "ANIM. COMBATE", "ESTILO COMBATE", "SONIDO",
+            "VOLUMEN MAESTRO", "MODO BOTONES"
+        };
+        for (uint16_t i = 0; i < 6 && n < maxRows; i++)
+        {
+            out[n].kind = OPT_KIND_CORE;
+            out[n].group = (i < 3) ? "JUEGO" : ((i < 5) ? "AUDIO" : "INTERFAZ");
+            out[n].label = sCoreNames[i];
+            out[n].subId = i;
+            out[n].extra = NULL;
+            n++;
+        }
+        out[n].kind = OPT_KIND_REMAP_OPEN;
+        out[n].group = "CONTROLES";
+        out[n].label = "ASIGNAR BOTONES";
+#else
         static const char *const sCoreNames[6] = {
             "TEXT SPEED", "BATTLE SCENE", "BATTLE STYLE", "SOUND OUTPUT",
             "MASTER VOLUME", "BUTTON MODE"
@@ -71,6 +101,7 @@ static int32_t BuildTabRows(const uint8_t tab, OptRow *out, const int32_t maxRow
         out[n].kind = OPT_KIND_REMAP_OPEN;
         out[n].group = "CONTROLS";
         out[n].label = "BUTTON REMAPPING";
+#endif
         out[n].subId = 0;
         out[n].extra = NULL;
         n++;
@@ -93,8 +124,13 @@ static int32_t BuildTabRows(const uint8_t tab, OptRow *out, const int32_t maxRow
     if (tab == VITA_TAB_MODES && n < maxRows)
     {
         out[n].kind = OPT_KIND_QUIT;
+#if GAME_LANGUAGE == LANGUAGE_SPANISH
+        out[n].group = "SISTEMA";
+        out[n].label = "SALIR DEL JUEGO";
+#else
         out[n].group = "SYSTEM";
         out[n].label = "QUIT TO LIVEAREA";
+#endif
         out[n].subId = 0;
         out[n].extra = NULL;
         n++;
@@ -105,6 +141,24 @@ static int32_t BuildTabRows(const uint8_t tab, OptRow *out, const int32_t maxRow
 
 static void FormatCoreValue(const uint16_t coreId, char *out, const size_t cap)
 {
+#if GAME_LANGUAGE == LANGUAGE_SPANISH
+    static const char *const sTxtSpd[3] = { "LENTO", "MEDIO", "RÁPIDO" };
+    switch (coreId)
+    {
+    case 0: snprintf(out, cap, "%s", sTxtSpd[gSaveBlock2Ptr->optionsTextSpeed % 3U]); break;
+    case 1: snprintf(out, cap, "%s", gSaveBlock2Ptr->optionsBattleSceneOff ? "NO" : "SÍ"); break;
+    case 2: snprintf(out, cap, "%s", gSaveBlock2Ptr->optionsBattleStyle ? "MANT." : "CAMBIAR"); break;
+    case 3: snprintf(out, cap, "%s", gSaveBlock2Ptr->optionsSound ? "ESTÉREO" : "MONO"); break;
+    case 4: snprintf(out, cap, "%u0%%", (uint32_t)Platform_GetSetting(PLATFORM_SETTING_VOLUME)); break;
+    case 5:
+    {
+        static const char *const sBtnMode[3] = { "NORMAL", "LR", "L=A" };
+        snprintf(out, cap, "%s", sBtnMode[gSaveBlock2Ptr->optionsButtonMode % 3U]);
+        break;
+    }
+    default: out[0] = '\0'; break;
+    }
+#else
     static const char *const sTxtSpd[3] = { "SLOW", "MID", "FAST" };
     switch (coreId)
     {
@@ -121,6 +175,7 @@ static void FormatCoreValue(const uint16_t coreId, char *out, const size_t cap)
     }
     default: out[0] = '\0'; break;
     }
+#endif
 }
 
 static void StepCoreOption(const uint16_t coreId, const int32_t dir)
@@ -349,9 +404,15 @@ void VitaUiOptions_Render(uint16_t *dst, const size_t pitch, const uint8_t blink
 {
     const VitaUiClip *const clip = VitaUi_FullClip();
 
+#if GAME_LANGUAGE == LANGUAGE_SPANISH
+    static const char *const sTabTitles[VITA_TAB_COUNT] = {
+        "GENERAL", "MUNDO", "COMBATE", "MODOS", "TRUCOS"
+    };
+#else
     static const char *const sTabTitles[VITA_TAB_COUNT] = {
         "GENERAL", "WORLD", "BATTLE", "MODES", "CHEATS"
     };
+#endif
     for (uint8_t t = 0; t < VITA_TAB_COUNT; t++)
     {
         const bool sel = (sTab == t);
@@ -403,16 +464,28 @@ void VitaUiOptions_Render(uint16_t *dst, const size_t pitch, const uint8_t blink
         if (row->kind == OPT_KIND_CORE)
         {
             FormatCoreValue(row->subId, valBuf, sizeof(valBuf));
+#if GAME_LANGUAGE == LANGUAGE_SPANISH
+            isOnPill = (strcmp(valBuf, "SÍ") == 0 || strcmp(valBuf, "ESTÉREO") == 0 || strcmp(valBuf, "RÁPIDO") == 0);
+#else
             isOnPill = (strcmp(valBuf, "ON") == 0 || strcmp(valBuf, "STEREO") == 0 || strcmp(valBuf, "FAST") == 0);
+#endif
         }
         else if (row->kind == OPT_KIND_REMAP_OPEN)
         {
+#if GAME_LANGUAGE == LANGUAGE_SPANISH
+            snprintf(valBuf, sizeof(valBuf), "CONFIG.");
+#else
             snprintf(valBuf, sizeof(valBuf), "CONFIGURE");
+#endif
             isOnPill = true;
         }
         else if (row->kind == OPT_KIND_QUIT)
         {
+#if GAME_LANGUAGE == LANGUAGE_SPANISH
+            snprintf(valBuf, sizeof(valBuf), "SALIR");
+#else
             snprintf(valBuf, sizeof(valBuf), "EXIT APP");
+#endif
         }
         else if (row->kind == OPT_KIND_EXTRA && row->extra != NULL)
         {
@@ -426,7 +499,11 @@ void VitaUiOptions_Render(uint16_t *dst, const size_t pitch, const uint8_t blink
             {
                 const int32_t v = (row->extra->count > 0) ? (VitaExtras_Get(row->extra->key) % row->extra->count) : 0;
                 snprintf(valBuf, sizeof(valBuf), "%s", row->extra->values[v]);
+#if GAME_LANGUAGE == LANGUAGE_SPANISH
+                isOnPill = (strcmp(valBuf, "SÍ") == 0 || strcmp(valBuf, "AUTO") == 0 || strcmp(valBuf, "EJECUTAR") == 0);
+#else
                 isOnPill = (strcmp(valBuf, "ON") == 0 || strcmp(valBuf, "AUTO") == 0 || strcmp(valBuf, "EXECUTE") == 0);
+#endif
             }
         }
 
@@ -442,7 +519,11 @@ void VitaUiOptions_Render(uint16_t *dst, const size_t pitch, const uint8_t blink
         VitaUiPlate_Draw(dst, pitch, clip, 24, 34, 272, 170, 5, kPlatePopup, VITA_PLATE_FOCUS, blinkPhase, 16);
         VitaUiArt_DrawStrAsciiCenter(
             dst, pitch, clip, VITA_FONT_SMALL,
+#if GAME_LANGUAGE == LANGUAGE_SPANISH
+            sRemapWaitingAction >= 0 ? "PULSA EL NUEVO BOTÓN..." : "ASIGNAR BOTONES FÍSICOS",
+#else
             sRemapWaitingAction >= 0 ? "PRESS NEW PS VITA BUTTON..." : "PHYSICAL BUTTON REMAPPING",
+#endif
             160, 36, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
 
         for (int32_t a = 0; a < VITA_ACTION_COUNT; a++)
@@ -459,7 +540,11 @@ void VitaUiOptions_Render(uint16_t *dst, const size_t pitch, const uint8_t blink
                 (sRemapWaitingAction == a) ? kPlateGold : (aSel ? kPlateSage : kPlateSageDark),
                 aSel ? VITA_PLATE_FOCUS : VITA_PLATE_NORMAL, blinkPhase, 0);
             VitaUiArt_DrawStrAscii(dst, pitch, clip, VITA_FONT_SMALL_NARROW, sActionLabels[a], bx + 5, by + 2, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
+#if GAME_LANGUAGE == LANGUAGE_SPANISH
+            VitaUiArt_DrawStrAsciiRight(dst, pitch, clip, VITA_FONT_SMALL_NARROW, (bit < 16 ? sPhysBtnNames[bit] : "NINGUNO"), bx + 119, by + 11, UI_INK_MINT, VITA_UI_NO_SHADOW);
+#else
             VitaUiArt_DrawStrAsciiRight(dst, pitch, clip, VITA_FONT_SMALL_NARROW, (bit < 16 ? sPhysBtnNames[bit] : "NONE"), bx + 119, by + 11, UI_INK_MINT, VITA_UI_NO_SHADOW);
+#endif
         }
 
         const bool defSel = (sRemapCursor == VITA_ACTION_COUNT);
@@ -467,13 +552,23 @@ void VitaUiOptions_Render(uint16_t *dst, const size_t pitch, const uint8_t blink
             dst, pitch, clip, 80, 172, 160, 22, 3,
             defSel ? kPlateSage : kPlateSageDark,
             defSel ? VITA_PLATE_FOCUS : VITA_PLATE_NORMAL, blinkPhase, 0);
+#if GAME_LANGUAGE == LANGUAGE_SPANISH
+        VitaUiArt_DrawStrAsciiCenter(dst, pitch, clip, VITA_FONT_SMALL, "RESTABLECER", 160, 176, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
+#else
         VitaUiArt_DrawStrAsciiCenter(dst, pitch, clip, VITA_FONT_SMALL, "RESET TO DEFAULTS", 160, 176, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
+#endif
     }
     else if (sQuitConfirmOpen)
     {
         VitaUiPlate_Draw(dst, pitch, clip, 56, 78, 208, 76, 5, kPlatePopup, VITA_PLATE_FOCUS, blinkPhase, 16);
+#if GAME_LANGUAGE == LANGUAGE_SPANISH
+        VitaUiArt_DrawStrAsciiCenter(dst, pitch, clip, VITA_FONT_SMALL, "¿SALIR DEL JUEGO?", 160, 80, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
+        VitaUiArt_DrawStrAsciiCenter(dst, pitch, clip, VITA_FONT_SMALL_NARROW, "SE PERDERÁ LO NO GUARDADO.", 160, 104, UI_INK_MINT, VITA_UI_NO_SHADOW);
+        VitaUiArt_DrawStrAsciiCenter(dst, pitch, clip, VITA_FONT_SMALL, "A: SALIR     B: CANCELAR", 160, 128, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
+#else
         VitaUiArt_DrawStrAsciiCenter(dst, pitch, clip, VITA_FONT_SMALL, "EXIT TO PS VITA LIVEAREA?", 160, 80, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
         VitaUiArt_DrawStrAsciiCenter(dst, pitch, clip, VITA_FONT_SMALL_NARROW, "UNSAVED PROGRESS WILL BE LOST.", 160, 104, UI_INK_MINT, VITA_UI_NO_SHADOW);
         VitaUiArt_DrawStrAsciiCenter(dst, pitch, clip, VITA_FONT_SMALL, "A: EXIT NOW     B: CANCEL", 160, 128, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
+#endif
     }
 }

@@ -7,6 +7,7 @@ import sys
 ROM_SIZE = 16 * 1024 * 1024            # tools/fetch_assets.sh: size 16777216
 ROM_TITLE = b"POKEMON EMER"            # offset 0xA0, 12 bytes
 EMERALD_US_SHA1 = "f3ae088181bf583e55daf962a92bb46f4f1d07b7"   # tools/fetch_assets.sh EMERALD_US_SHA1
+EMERALD_ES_SHA1 = "fe1558a3dcb0360ab558969e09b690888b846dd9"   # clean Pokemon Emerald Spain (BPES)
 MSYS_PACKAGES = [                       # docs/WINDOWS_BUILD.md, Rebuild step 1
     "make", "git", "cmake", "tar", "patch", "diffutils", "python", "zip", "unzip",
     "mingw-w64-i686-toolchain", "mingw-w64-i686-cmake", "mingw-w64-i686-ninja",
@@ -31,7 +32,7 @@ HARD_MIN_FREE_GB = 4
 
 SETTING_KEYS = {"targets": list, "rom": str, "dir": str, "jobs": int, "low_priority": bool,
                 "run_test": bool, "container": str, "msys_root": str,
-                "own_checkout": str, "classic_font": bool, "source_dir": str, "cpu": str}
+                "own_checkout": str, "classic_font": bool, "source_dir": str, "cpu": str, "lang": str}
 CONTAINER_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9_.-]{0,40}$")
 
 LEGAL_NOTE = ("Build from your own Pokemon Emerald cartridge dump only. The result contains Nintendo's game data: "

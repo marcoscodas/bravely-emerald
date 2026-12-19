@@ -12,6 +12,9 @@ from . import win95
 CPU_TEXT = [("low", "Low (recommended): half of the processor threads, low priority. The computer stays usable."),
             ("normal", "Normal: three quarters of the processor threads."),
             ("high", "High: all processor threads. The computer may be slow while it builds.")]
+LANG_TEXT = [("auto", "Auto (match ROM): Spanish for a clean Spain BPES ROM, English otherwise."),
+             ("en", "English: always build in English."),
+             ("es", "Spanish (BPES): build in Spanish (requires a clean Spain BPES ROM).")]
 
 
 def sunken(widget):
@@ -38,6 +41,16 @@ class SettingsDialog(QDialog):
         self.cpu.setCurrentIndex(max(0, [k for k, _ in CPU_TEXT].index(main.cpu_level())))
         self.cpu.setAccessibleName("CPU usage")
         gl.addWidget(self.cpu)
+        lay.addWidget(g)
+
+        g = QGroupBox("Game language")
+        gl = QVBoxLayout(g)
+        self.lang = QComboBox()
+        for key, text in LANG_TEXT:
+            self.lang.addItem(text, key)
+        self.lang.setCurrentIndex(max(0, [k for k, _ in LANG_TEXT].index(main.lang_pref())))
+        self.lang.setAccessibleName("Game language")
+        gl.addWidget(self.lang)
         lay.addWidget(g)
 
         g = QGroupBox("Text")
@@ -135,7 +148,7 @@ class SettingsDialog(QDialog):
         self.check_btn.setEnabled(True)
 
     def values(self):
-        v = {"cpu": self.cpu.currentData(), "classic_font": self.classic.isChecked()}
+        v = {"cpu": self.cpu.currentData(), "lang": self.lang.currentData(), "classic_font": self.classic.isChecked()}
         if self.linux_box is not None:
             v["container"] = self.container.text().strip() or "emerald-build"
             v["run_test"] = self.run_test.isChecked()

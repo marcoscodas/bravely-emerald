@@ -9,6 +9,13 @@
 #include "platform/vita_ui_plate.h"
 #include "platform/vita_ui_art.h"
 #include "vita_platform.h"
+#include "constants/global.h"
+
+#if GAME_LANGUAGE == LANGUAGE_SPANISH
+#define VITA_L10N(en, es) (es)
+#else
+#define VITA_L10N(en, es) (en)
+#endif
 
 enum
 {

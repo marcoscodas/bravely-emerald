@@ -239,10 +239,11 @@ bool CFile::CheckIdentifier(const std::string& ident)
 
 std::unique_ptr<unsigned char[]> CFile::ReadWholeFile(const std::string& path, int& size)
 {
-    FILE* fp = std::fopen(path.c_str(), "rb");
+    std::string resolved = ResolveOverlayPath(path);
+    FILE* fp = std::fopen(resolved.c_str(), "rb");
 
     if (fp == nullptr)
-        RaiseError("Failed to open \"%s\" for reading.\n", path.c_str());
+        RaiseError("Failed to open \"%s\" for reading.\n", resolved.c_str());
 
     std::fseek(fp, 0, SEEK_END);
 

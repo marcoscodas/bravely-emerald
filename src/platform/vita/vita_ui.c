@@ -492,12 +492,12 @@ static bool UpdateCardSaveOrNuzlocke(const VitaUiInput *in)
                 gDifferentSaveFile = FALSE;
                 sSaveState = 1;
                 PlaySE(SE_SAVE);
-                VitaUi_ShowToast("GAME SAVED SAFELY!");
+                VitaUi_ShowToast(VITA_L10N("GAME SAVED SAFELY!", "¡PARTIDA GUARDADA!"));
             }
             else
             {
                 PlaySE(SE_FAILURE);
-                VitaUi_ShowToast("SAVE FAILED!");
+                VitaUi_ShowToast(VITA_L10N("SAVE FAILED!", "¡ERROR AL GUARDAR!"));
             }
             return true;
         }
@@ -567,7 +567,7 @@ bool VitaUI_Update(const uint32_t buttons)
                 return true;
             }
             PlaySE(SE_FAILURE);
-            VitaUi_ShowToast("NO REGISTERED KEY ITEM");
+            VitaUi_ShowToast(VITA_L10N("NO REGISTERED KEY ITEM", "SIN OBJETO REGISTRADO"));
             return true;
         }
         // RUN shoe plate on header right
@@ -583,7 +583,7 @@ bool VitaUI_Update(const uint32_t buttons)
             else
             {
                 PlaySE(SE_FAILURE);
-                VitaUi_ShowToast("RUNNING SHOES NOT OBTAINED");
+                VitaUi_ShowToast(VITA_L10N("RUNNING SHOES NOT OBTAINED", "SIN DEPORTIVAS AÚN"));
             }
             return true;
         }
@@ -692,7 +692,7 @@ static void RenderHeaderBar(uint16_t *dst, const size_t pitch)
     {
         VitaUiPlate_Draw(dst, pitch, &sFullClip, 6, 4, 20, 14, 2, kPlateSage, VITA_PLATE_NORMAL, sBlinkPhase, 0);
         VitaUiArt_DrawStrAsciiInPlate(dst, pitch, &sFullClip, VITA_FONT_SMALL_NARROW, "SEL", 6, 4, 20, 14, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
-        VitaUiArt_DrawStrAscii(dst, pitch, &sFullClip, VITA_FONT_SMALL_NARROW, "NO ITEM", 30, 5, UI_INK_MINT, VITA_UI_NO_SHADOW);
+        VitaUiArt_DrawStrAscii(dst, pitch, &sFullClip, VITA_FONT_SMALL_NARROW, VITA_L10N("NO ITEM", "SIN OBJ."), 30, 5, UI_INK_MINT, VITA_UI_NO_SHADOW);
     }
 
     // 2. Repel step counter / Safari counter
@@ -740,7 +740,9 @@ static void RenderHeaderBar(uint16_t *dst, const size_t pitch)
     if (hasShoes)
     {
         VitaUiArt_DrawSpriteCentred(dst, pitch, &sFullClip, runOn ? sArtShoeOn : sArtShoeOff, 3, 3, 270, 11, gVitaUiArtPal565);
-        VitaUiArt_DrawStrAsciiInPlate(dst, pitch, &sFullClip, VITA_FONT_SMALL_NARROW, runOn ? "RUN ON" : "RUN", 280, 2, 37, 18, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
+        VitaUiArt_DrawStrAsciiInPlate(dst, pitch, &sFullClip, VITA_FONT_SMALL_NARROW,
+                                      runOn ? VITA_L10N("RUN ON", "CORR.+") : VITA_L10N("RUN", "CORR."),
+                                      280, 2, 37, 18, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
         if (runOn)
         {
             VitaUiArt_FillRect(dst, pitch, &sFullClip, 311, 4, 2, 2, 0x2FE7);
@@ -762,7 +764,7 @@ static void RenderHeaderBar(uint16_t *dst, const size_t pitch)
             sGreyInit = true;
         }
         VitaUiArt_DrawSpriteCentred(dst, pitch, &sFullClip, sArtShoeOff, 3, 3, 270, 11, sGreyPal);
-        VitaUiArt_DrawStrAsciiInPlate(dst, pitch, &sFullClip, VITA_FONT_SMALL_NARROW, "RUN", 280, 2, 37, 18, UI_INK_MUTED, VITA_UI_NO_SHADOW);
+        VitaUiArt_DrawStrAsciiInPlate(dst, pitch, &sFullClip, VITA_FONT_SMALL_NARROW, VITA_L10N("RUN", "CORR."), 280, 2, 37, 18, UI_INK_MUTED, VITA_UI_NO_SHADOW);
     }
 }
 
@@ -772,22 +774,22 @@ static void RenderDockBar(uint16_t *dst, const size_t pitch)
 
     if (gMain.inBattle)
     {
-        const char *const title = (sActiveSec == VITA_UI_SEC_BAG) ? "BATTLE BAG" : "BATTLE PARTY";
+        const char *const title = (sActiveSec == VITA_UI_SEC_BAG) ? VITA_L10N("BATTLE BAG", "MOCHILA") : VITA_L10N("BATTLE PARTY", "EQUIPO");
         VitaUiArt_DrawStrAscii(dst, pitch, &sFullClip, VITA_FONT_SMALL, title, 12, VITA_UI_DOCK_Y + 7, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
 
         VitaUiPlate_Draw(dst, pitch, &sFullClip, 220, VITA_UI_DOCK_Y + 3, 94, 20, 2, kPlateSage, VITA_PLATE_NORMAL, sBlinkPhase, 0);
-        VitaUiArt_DrawStrAsciiInPlate(dst, pitch, &sFullClip, VITA_FONT_SMALL_NARROW, "B: BACK", 220, VITA_UI_DOCK_Y + 3, 94, 20, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
+        VitaUiArt_DrawStrAsciiInPlate(dst, pitch, &sFullClip, VITA_FONT_SMALL_NARROW, VITA_L10N("B: BACK", "B: ATRÁS"), 220, VITA_UI_DOCK_Y + 3, 94, 20, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
         return;
     }
 
     if (sShopSellActive)
     {
         char moneyStr[36];
-        snprintf(moneyStr, sizeof(moneyStr), "MART SELL  -  MONEY: $%u", (uint32_t)GetMoney(&gSaveBlock1Ptr->money));
+        snprintf(moneyStr, sizeof(moneyStr), VITA_L10N("MART SELL  -  MONEY: $%u", "VENTA  -  DINERO: $%u"), (uint32_t)GetMoney(&gSaveBlock1Ptr->money));
         VitaUiArt_DrawStrAscii(dst, pitch, &sFullClip, VITA_FONT_SMALL_NARROW, moneyStr, 12, VITA_UI_DOCK_Y + 7, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
 
         VitaUiPlate_Draw(dst, pitch, &sFullClip, 230, VITA_UI_DOCK_Y + 3, 84, 20, 2, kPlateSage, VITA_PLATE_NORMAL, sBlinkPhase, 0);
-        VitaUiArt_DrawStrAsciiInPlate(dst, pitch, &sFullClip, VITA_FONT_SMALL_NARROW, "B: EXIT", 230, VITA_UI_DOCK_Y + 3, 84, 20, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
+        VitaUiArt_DrawStrAsciiInPlate(dst, pitch, &sFullClip, VITA_FONT_SMALL_NARROW, VITA_L10N("B: EXIT", "B: SALIR"), 230, VITA_UI_DOCK_Y + 3, 84, 20, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
         return;
     }
 
@@ -816,7 +818,7 @@ static void RenderDockBar(uint16_t *dst, const size_t pitch)
     if (inSafari)
     {
         VitaUiPlate_Draw(dst, pitch, &sFullClip, 262, VITA_UI_DOCK_Y + 3, 54, 22, 3, kPlateCrimson, VITA_PLATE_NORMAL, sBlinkPhase, 0);
-        VitaUiArt_DrawStrAsciiInPlate(dst, pitch, &sFullClip, VITA_FONT_SMALL_NARROW, "RETIRE", 262, VITA_UI_DOCK_Y + 3, 54, 22, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
+        VitaUiArt_DrawStrAsciiInPlate(dst, pitch, &sFullClip, VITA_FONT_SMALL_NARROW, VITA_L10N("RETIRE", "SALIR"), 262, VITA_UI_DOCK_Y + 3, 54, 22, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
     }
 }
 
@@ -833,7 +835,8 @@ static void RenderTrainerCard(uint16_t *dst, const size_t pitch)
 
     VitaUiPlate_Draw(dst, pitch, &sFullClip, 10, 26, 300, 180, 6, sCardTierRgb[stars % 5U], VITA_PLATE_NORMAL, sBlinkPhase, 18);
     VitaUiArt_DrawStrAscii(dst, pitch, &sFullClip, VITA_FONT_SMALL,
-                           sCardBackFace ? "TRAINER CARD - RECORD BACK" : "HOENN LEAGUE TRAINER CARD",
+                           sCardBackFace ? VITA_L10N("TRAINER CARD - RECORD BACK", "FICHA ENTREN. - RÉCORDS")
+                                         : VITA_L10N("HOENN LEAGUE TRAINER CARD", "FICHA LIGA DE HOENN"),
                            18, 28, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
 
     // Stars in header
@@ -841,25 +844,25 @@ static void RenderTrainerCard(uint16_t *dst, const size_t pitch)
         VitaUiArt_DrawSpriteCentred(dst, pitch, &sFullClip, sArtStar, 2, 2, 192 + (int32_t)s * 10, 35, gVitaUiArtPal2_565);
 
     VitaUiPlate_Draw(dst, pitch, &sFullClip, 238, 28, 66, 14, 2, kPlateSage, VITA_PLATE_NORMAL, sBlinkPhase, 0);
-    VitaUiArt_DrawStrAsciiInPlate(dst, pitch, &sFullClip, VITA_FONT_SMALL_NARROW, "A: FLIP", 238, 28, 66, 14, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
+    VitaUiArt_DrawStrAsciiInPlate(dst, pitch, &sFullClip, VITA_FONT_SMALL_NARROW, VITA_L10N("A: FLIP", "A: GIRAR"), 238, 28, 66, 14, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
 
     if (sCardBackFace)
     {
         char line[56];
-        snprintf(line, sizeof(line), "HALL OF FAME DEBUT: %u TIMES", (uint32_t)GetGameStat(GAME_STAT_ENTERED_HOF));
+        snprintf(line, sizeof(line), VITA_L10N("HALL OF FAME DEBUT: %u TIMES", "HALL DE LA FAMA: %u VECES"), (uint32_t)GetGameStat(GAME_STAT_ENTERED_HOF));
         VitaUiArt_DrawStrAscii(dst, pitch, &sFullClip, VITA_FONT_SMALL, line, 22, 54, UI_INK_DARK, VITA_UI_NO_SHADOW);
 
-        snprintf(line, sizeof(line), "POKEMON CAUGHT: %u    TRADES: %u",
+        snprintf(line, sizeof(line), VITA_L10N("POKEMON CAUGHT: %u    TRADES: %u", "POKÉMON CAPTUR.: %u  INTERC.: %u"),
                  (uint32_t)GetGameStat(GAME_STAT_POKEMON_CAPTURES), (uint32_t)GetGameStat(GAME_STAT_POKEMON_TRADES));
         VitaUiArt_DrawStrAscii(dst, pitch, &sFullClip, VITA_FONT_SMALL, line, 22, 76, UI_INK_DARK, VITA_UI_NO_SHADOW);
 
-        snprintf(line, sizeof(line), "POKEBLOCKS WITH FRIENDS: %u", (uint32_t)GetGameStat(GAME_STAT_POKEBLOCKS));
+        snprintf(line, sizeof(line), VITA_L10N("POKEBLOCKS WITH FRIENDS: %u", "POKÉCUBOS CON AMIGOS: %u"), (uint32_t)GetGameStat(GAME_STAT_POKEBLOCKS));
         VitaUiArt_DrawStrAscii(dst, pitch, &sFullClip, VITA_FONT_SMALL, line, 22, 98, UI_INK_DARK, VITA_UI_NO_SHADOW);
 
-        snprintf(line, sizeof(line), "CONTESTS WON: %u", (uint32_t)GetGameStat(GAME_STAT_WON_CONTEST));
+        snprintf(line, sizeof(line), VITA_L10N("CONTESTS WON: %u", "CONCURSOS GANADOS: %u"), (uint32_t)GetGameStat(GAME_STAT_WON_CONTEST));
         VitaUiArt_DrawStrAscii(dst, pitch, &sFullClip, VITA_FONT_SMALL, line, 22, 120, UI_INK_DARK, VITA_UI_NO_SHADOW);
 
-        snprintf(line, sizeof(line), "BATTLE FRONTIER BP: %u", (uint32_t)gSaveBlock2Ptr->frontier.cardBattlePoints);
+        snprintf(line, sizeof(line), VITA_L10N("BATTLE FRONTIER BP: %u", "FRENTE BATALLA PB: %u"), (uint32_t)gSaveBlock2Ptr->frontier.cardBattlePoints);
         VitaUiArt_DrawStrAscii(dst, pitch, &sFullClip, VITA_FONT_SMALL, line, 22, 142, UI_INK_BLUE, VITA_UI_NO_SHADOW);
         return;
     }
@@ -870,18 +873,18 @@ static void RenderTrainerCard(uint16_t *dst, const size_t pitch)
     VitaUiArt_GbaToAscii(gSaveBlock2Ptr->playerName, nameAsc, sizeof(nameAsc));
     const uint16_t tid = (uint16_t)((gSaveBlock2Ptr->playerTrainerId[1] << 8) | gSaveBlock2Ptr->playerTrainerId[0]);
 
-    snprintf(buf, sizeof(buf), "NAME: %s", nameAsc);
+    snprintf(buf, sizeof(buf), VITA_L10N("NAME: %s", "NOMBRE: %s"), nameAsc);
     VitaUiArt_DrawStrAscii(dst, pitch, &sFullClip, VITA_FONT_SMALL, buf, 20, 52, UI_INK_DARK, VITA_UI_NO_SHADOW);
-    snprintf(buf, sizeof(buf), "IDNo. %05u", tid);
+    snprintf(buf, sizeof(buf), VITA_L10N("IDNo. %05u", "IDN.º %05u"), tid);
     VitaUiArt_DrawStrAscii(dst, pitch, &sFullClip, VITA_FONT_SMALL, buf, 134, 52, UI_INK_MUTED, VITA_UI_NO_SHADOW);
 
-    snprintf(buf, sizeof(buf), "MONEY: $%u", (uint32_t)GetMoney(&gSaveBlock1Ptr->money));
+    snprintf(buf, sizeof(buf), VITA_L10N("MONEY: $%u", "DINERO: $%u"), (uint32_t)GetMoney(&gSaveBlock1Ptr->money));
     VitaUiArt_DrawStrAscii(dst, pitch, &sFullClip, VITA_FONT_SMALL, buf, 20, 72, UI_INK_DARK, VITA_UI_NO_SHADOW);
 
-    snprintf(buf, sizeof(buf), "POKEDEX: %u", (uint32_t)GetHoennPokedexCount(FLAG_GET_CAUGHT));
+    snprintf(buf, sizeof(buf), VITA_L10N("POKEDEX: %u", "POKÉDEX: %u"), (uint32_t)GetHoennPokedexCount(FLAG_GET_CAUGHT));
     VitaUiArt_DrawStrAscii(dst, pitch, &sFullClip, VITA_FONT_SMALL, buf, 20, 92, UI_INK_DARK, VITA_UI_NO_SHADOW);
 
-    snprintf(buf, sizeof(buf), "TIME: %u:%02u",
+    snprintf(buf, sizeof(buf), VITA_L10N("TIME: %u:%02u", "TIEMPO: %u:%02u"),
              (uint32_t)gSaveBlock2Ptr->playTimeHours, (uint32_t)gSaveBlock2Ptr->playTimeMinutes);
     VitaUiArt_DrawStrAscii(dst, pitch, &sFullClip, VITA_FONT_SMALL, buf, 20, 112, UI_INK_DARK, VITA_UI_NO_SHADOW);
 
@@ -890,7 +893,7 @@ static void RenderTrainerCard(uint16_t *dst, const size_t pitch)
 
     // 8 Hoenn Gym Badges with BGR555 -> RGB565 conversion!
     VitaUiPlate_Draw(dst, pitch, &sFullClip, 18, 142, 284, 56, 4, kPlateHeader, VITA_PLATE_NORMAL, sBlinkPhase, 0);
-    VitaUiArt_DrawStrAscii(dst, pitch, &sFullClip, VITA_FONT_SMALL_NARROW, "HOENN LEAGUE BADGES", 26, 146, UI_INK_MINT, VITA_UI_NO_SHADOW);
+    VitaUiArt_DrawStrAscii(dst, pitch, &sFullClip, VITA_FONT_SMALL_NARROW, VITA_L10N("HOENN LEAGUE BADGES", "MEDALLAS DE LA LIGA DE HOENN"), 26, 146, UI_INK_MINT, VITA_UI_NO_SHADOW);
 
     static uint8_t sBadgesDec[0x800];
     static bool sBadgesReady = false;
@@ -963,16 +966,16 @@ static void RenderSaveScreen(uint16_t *dst, const size_t pitch)
     VitaUiArt_DrawStrAscii(dst, pitch, &sFullClip, VITA_FONT_SMALL, mapAsc, 24, 30, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
 
     char slotLbl[20];
-    snprintf(slotLbl, sizeof(slotLbl), "SLOT %u", (uint32_t)Platform_GetSetting(PLATFORM_SETTING_SAVE_FILE));
+    snprintf(slotLbl, sizeof(slotLbl), VITA_L10N("SLOT %u", "RANURA %u"), (uint32_t)Platform_GetSetting(PLATFORM_SETTING_SAVE_FILE));
     VitaUiArt_DrawStrAsciiRight(dst, pitch, &sFullClip, VITA_FONT_SMALL, slotLbl, 296, 30, UI_INK_MINT, VITA_UI_NO_SHADOW);
 
     char nameAsc[16];
     VitaUiArt_GbaToAscii(gSaveBlock2Ptr->playerName, nameAsc, sizeof(nameAsc));
     char line[48];
-    snprintf(line, sizeof(line), "PLAYER: %s     BADGES: %u", nameAsc, (uint32_t)VitaNuzlocke_CountBadges());
+    snprintf(line, sizeof(line), VITA_L10N("PLAYER: %s     BADGES: %u", "JUGADOR: %s   MEDALLAS: %u"), nameAsc, (uint32_t)VitaNuzlocke_CountBadges());
     VitaUiArt_DrawStrAscii(dst, pitch, &sFullClip, VITA_FONT_SMALL, line, 26, 54, UI_INK_DARK, VITA_UI_NO_SHADOW);
 
-    snprintf(line, sizeof(line), "POKEDEX: %u     PLAY TIME: %u:%02u",
+    snprintf(line, sizeof(line), VITA_L10N("POKEDEX: %u     PLAY TIME: %u:%02u", "POKÉDEX: %u   TIEMPO: %u:%02u"),
              (uint32_t)GetHoennPokedexCount(FLAG_GET_CAUGHT),
              (uint32_t)gSaveBlock2Ptr->playTimeHours,
              (uint32_t)gSaveBlock2Ptr->playTimeMinutes);
@@ -1000,22 +1003,22 @@ static void RenderSaveScreen(uint16_t *dst, const size_t pitch)
     if (gDifferentSaveFile)
     {
         VitaUiArt_DrawStrAsciiCenter(dst, pitch, &sFullClip, VITA_FONT_SMALL_NARROW,
-                                     "WARNING: OVERWRITING DIFFERENT SAVE!", 160, 140, UI_INK_RED, VITA_UI_NO_SHADOW);
+                                     VITA_L10N("WARNING: OVERWRITING DIFFERENT SAVE!", "AVISO: ¡SOBRESCRIBIENDO OTRA PARTIDA!"), 160, 140, UI_INK_RED, VITA_UI_NO_SHADOW);
     }
     else if (sSaveState == 1)
     {
         VitaUiArt_DrawStrAsciiCenter(dst, pitch, &sFullClip, VITA_FONT_SMALL,
-                                     "SAVED TO UX0:DATA/POKEVITA/!", 160, 140, UI_HP_GREEN, VITA_UI_NO_SHADOW);
+                                     VITA_L10N("SAVED TO UX0:DATA/POKEVITA/!", "¡PARTIDA GUARDADA!"), 160, 140, UI_HP_GREEN, VITA_UI_NO_SHADOW);
     }
 
     VitaUiPlate_Draw(dst, pitch, &sFullClip, 64, 168, 192, 28, 4, kPlateSage, VITA_PLATE_FOCUS, sBlinkPhase, 0);
-    VitaUiArt_DrawStrAsciiCenter(dst, pitch, &sFullClip, VITA_FONT_NORMAL, "A: SAVE ADVENTURE", 160, 174, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
+    VitaUiArt_DrawStrAsciiCenter(dst, pitch, &sFullClip, VITA_FONT_NORMAL, VITA_L10N("A: SAVE ADVENTURE", "A: GUARDAR PARTIDA"), 160, 174, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
 }
 
 static void RenderNuzlockeScreen(uint16_t *dst, const size_t pitch)
 {
     VitaUiPlate_Draw(dst, pitch, &sFullClip, 6, 26, 150, 180, 4, kPlateCream, VITA_PLATE_NORMAL, sBlinkPhase, 16);
-    VitaUiArt_DrawStrAscii(dst, pitch, &sFullClip, VITA_FONT_SMALL, "NUZLOCKE TRACKER", 12, 28, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
+    VitaUiArt_DrawStrAscii(dst, pitch, &sFullClip, VITA_FONT_SMALL, VITA_L10N("NUZLOCKE TRACKER", "MODO NUZLOCKE"), 12, 28, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
 
     // Current area encounter status
     const uint16_t sec = CorrectSpecialMapSecId(gMapHeader.regionMapSectionId);
@@ -1025,7 +1028,12 @@ static void RenderNuzlockeScreen(uint16_t *dst, const size_t pitch)
     VitaUiArt_GbaToAscii(secGba, secAsc, sizeof(secAsc));
     VitaUiArt_DrawStrAscii(dst, pitch, &sFullClip, VITA_FONT_SMALL_NARROW, secAsc, 14, 48, UI_INK_BLUE, VITA_UI_NO_SHADOW);
 
-    static const char *const sAreaLbl[4] = { "OPEN ENCOUNTER", "AVAILABLE", "CAUGHT!", "MISSED / FLED" };
+    static const char *const sAreaLbl[4] = {
+        VITA_L10N("OPEN ENCOUNTER", "ENCUENTRO LIBRE"),
+        VITA_L10N("AVAILABLE", "DISPONIBLE"),
+        VITA_L10N("CAUGHT!", "¡CAPTURADO!"),
+        VITA_L10N("MISSED / FLED", "PERDIDO / HUYÓ")
+    };
     const enum VitaNuzAreaStatus st = VitaNuzlocke_GetArea(sec);
     VitaUiPlate_Draw(
         dst, pitch, &sFullClip, 12, 62, 138, 22, 3,
@@ -1037,22 +1045,22 @@ static void RenderNuzlockeScreen(uint16_t *dst, const size_t pitch)
     const char *leader = NULL;
     const uint8_t cap = VitaNuzlocke_GetLevelCap(VitaNuzlocke_CountBadges(), &leader);
     char capBuf[36];
-    snprintf(capBuf, sizeof(capBuf), "NEXT: %s (CAP LV.%u)", leader, cap);
+    snprintf(capBuf, sizeof(capBuf), VITA_L10N("NEXT: %s (CAP LV.%u)", "SIG.: %s (NV.%u)"), leader, cap);
     VitaUiArt_DrawStrAscii(dst, pitch, &sFullClip, VITA_FONT_SMALL_NARROW, capBuf, 14, 96, UI_INK_DARK, VITA_UI_NO_SHADOW);
 
     // Counts
     uint32_t caughtCnt = 0, missedCnt = 0, fallenCnt = 0;
     VitaNuzlocke_GetCounts(&caughtCnt, &missedCnt, &fallenCnt);
-    snprintf(capBuf, sizeof(capBuf), "CAUGHT AREAS: %u", (uint32_t)caughtCnt);
+    snprintf(capBuf, sizeof(capBuf), VITA_L10N("CAUGHT AREAS: %u", "CAPTURADAS: %u"), (uint32_t)caughtCnt);
     VitaUiArt_DrawStrAscii(dst, pitch, &sFullClip, VITA_FONT_SMALL, capBuf, 14, 120, UI_HP_GREEN, VITA_UI_NO_SHADOW);
-    snprintf(capBuf, sizeof(capBuf), "MISSED AREAS: %u", (uint32_t)missedCnt);
+    snprintf(capBuf, sizeof(capBuf), VITA_L10N("MISSED AREAS: %u", "PERDIDAS: %u"), (uint32_t)missedCnt);
     VitaUiArt_DrawStrAscii(dst, pitch, &sFullClip, VITA_FONT_SMALL, capBuf, 14, 140, UI_INK_MUTED, VITA_UI_NO_SHADOW);
-    snprintf(capBuf, sizeof(capBuf), "FALLEN ALLIES: %u", (uint32_t)fallenCnt);
+    snprintf(capBuf, sizeof(capBuf), VITA_L10N("FALLEN ALLIES: %u", "CAÍDOS: %u"), (uint32_t)fallenCnt);
     VitaUiArt_DrawStrAscii(dst, pitch, &sFullClip, VITA_FONT_SMALL, capBuf, 14, 160, UI_INK_RED, VITA_UI_NO_SHADOW);
 
     // Right panel: Party Nuzlocke alive / fallen roster
     VitaUiPlate_Draw(dst, pitch, &sFullClip, 160, 26, 154, 180, 4, kPlateCream, VITA_PLATE_NORMAL, sBlinkPhase, 16);
-    VitaUiArt_DrawStrAscii(dst, pitch, &sFullClip, VITA_FONT_SMALL, "SQUAD VITAL STATUS", 168, 28, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
+    VitaUiArt_DrawStrAscii(dst, pitch, &sFullClip, VITA_FONT_SMALL, VITA_L10N("SQUAD VITAL STATUS", "ESTADO DEL EQUIPO"), 168, 28, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
 
     const int32_t partyCnt = (int32_t)CalculatePlayerPartyCount();
     for (int32_t i = 0; i < partyCnt; i++)
@@ -1070,7 +1078,7 @@ static void RenderNuzlockeScreen(uint16_t *dst, const size_t pitch)
         VitaUiArt_DrawStrGba(dst, pitch, &sFullClip, VITA_FONT_SMALL_NARROW, nick, 196, ry + 4, UI_INK_DARK, VITA_UI_NO_SHADOW);
         VitaUiArt_DrawStrAsciiRight(
             dst, pitch, &sFullClip, VITA_FONT_SMALL_NARROW,
-            isEgg ? "EGG" : (fallen ? "FALLEN" : "ALIVE"),
+            isEgg ? VITA_L10N("EGG", "HUEVO") : (fallen ? VITA_L10N("FALLEN", "CAÍDO") : VITA_L10N("ALIVE", "VIVO")),
             308, ry + 4, fallen ? UI_INK_RED : UI_HP_GREEN, VITA_UI_NO_SHADOW);
     }
 }

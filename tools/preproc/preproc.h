@@ -23,6 +23,7 @@
 
 #include <cstdio>
 #include <cstdlib>
+#include <string>
 #include "charmap.h"
 
 #ifdef _MSC_VER
@@ -50,5 +51,6 @@ const int kMaxStringLength = 1024;
 const unsigned long kMaxCharmapSequenceLength = 16;
 
 extern Charmap* g_charmap;
+extern std::string g_overlayDir;
 
 #endif // PREPROC_H

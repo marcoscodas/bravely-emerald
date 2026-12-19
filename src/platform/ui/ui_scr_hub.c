@@ -27,6 +27,20 @@
 enum HubEntry { HUB_DEX, HUB_MON, HUB_BAG, HUB_NAV, HUB_CARD, HUB_SAVE, HUB_OPTION, HUB_NUZLOCKE, HUB_RETIRE, HUB_EXIT, HUB_COUNT };
 
 // Informative only: short, at most two lines in the small hint box
+#if GAME_LANGUAGE == LANGUAGE_SPANISH
+static const char *const sHints[HUB_COUNT] = {
+    "POKéMON vistos y capturados.",
+    "Consulta y organiza tu equipo.",
+    "Objetos comprados o hallados.",
+    "Mapa, llamadas, estado y cintas.",
+    "Tu dinero y datos de partida.",
+    "Guarda tu progreso.",
+    "Opciones del juego.",
+    "Zonas, bajas y límite de nivel.",
+    "Salir del JUEGO SAFARI.",
+    "Cerrar este menú.",
+};
+#else
 static const char *const sHints[HUB_COUNT] = {
     "POKéMON seen and caught.",
     "Check and organize your party.",
@@ -39,6 +53,7 @@ static const char *const sHints[HUB_COUNT] = {
     "Leave the SAFARI GAME.",
     "Close this menu.",
 };
+#endif
 
 #define MENU_X 672
 #define MENU_W 272
@@ -221,7 +236,11 @@ static void EntryIcon(uint8_t e, int32_t x, int32_t y)
 
 static void EntryLabel(uint8_t e, char *out, size_t cap)
 {
+#if GAME_LANGUAGE == LANGUAGE_SPANISH
+    static const char *const labels[HUB_COUNT] = { "POKéDEX", "POKéMON", "MOCHILA", "POKéNAV", NULL, "GUARDAR", "OPCIONES", "NUZLOCKE", "RETIRARSE", "SALIR" };
+#else
     static const char *const labels[HUB_COUNT] = { "POKéDEX", "POKéMON", "BAG", "POKéNAV", NULL, "SAVE", "OPTION", "NUZLOCKE", "RETIRE", "EXIT" };
+#endif
     if (e == HUB_CARD)
         UiGame_PlayerName(out, cap);
     else
@@ -285,7 +304,11 @@ static void BuildStatus(void)
     {
         const bool on = VitaExtras_GetFast(FAST_EXTRA_AUTO_RUN) != 0;
         sRunX = x;
+#if GAME_LANGUAGE == LANGUAGE_SPANISH
+        sRunW = StatusCapsule(x, 116, on ? "AUTOCORRER: SÍ" : "AUTOCORRER: NO", on ? UI_RGBA(110, 219, 151, 255) : UI_COL_ON_SOFT);
+#else
         sRunW = StatusCapsule(x, 116, on ? "AUTO RUN: ON" : "AUTO RUN: OFF", on ? UI_RGBA(110, 219, 151, 255) : UI_COL_ON_SOFT);
+#endif
     }
     else
         sRunW = 0;
@@ -343,18 +366,37 @@ static void BuildPopup(void)
     char buf[64];
     if (sPopup == 2)
     {
+#if GAME_LANGUAGE == LANGUAGE_SPANISH
+        UiW_Window(POP_X, POP_Y + 40, POP_W, 136, "GUARDAR");
+        UiText_Draw(UI_FACE_VT323, UI_BODY_PX, POP_X + 20, POP_Y + 92, sSaveOk ? "¡PARTIDA GUARDADA!" : "¡ERROR AL GUARDAR!", UI_COL_INK);
+        UiText_Draw(UI_FACE_VT323, UI_BODY_PX, POP_X + 20, POP_Y + 124, sSaveOk ? "Guardado en userdata/saves/" : "Inténtalo de nuevo.", UI_COL_INK_SOFT);
+#else
         UiW_Window(POP_X, POP_Y + 40, POP_W, 136, "SAVE");
         UiText_Draw(UI_FACE_VT323, UI_BODY_PX, POP_X + 20, POP_Y + 92, sSaveOk ? "GAME SAVED SAFELY!" : "SAVE FAILED!", UI_COL_INK);
         UiText_Draw(UI_FACE_VT323, UI_BODY_PX, POP_X + 20, POP_Y + 124, sSaveOk ? "Saved to ux0:data/POKEVITA/" : "Try again.", UI_COL_INK_SOFT);
+#endif
         return;
     }
+#if GAME_LANGUAGE == LANGUAGE_SPANISH
+    UiW_Window(POP_X, POP_Y, POP_W, 224, sPopup == 1 ? "GUARDAR" : "RETIRARSE");
+#else
     UiW_Window(POP_X, POP_Y, POP_W, 224, sPopup == 1 ? "SAVE" : "RETIRE");
+#endif
     if (sPopup == 1)
     {
         char name[16], zone[32], time[16];
         UiGame_PlayerName(name, sizeof(name));
         UiGame_ZoneName(zone, sizeof(zone));
         UiGame_PlayTime(time, sizeof(time));
+#if GAME_LANGUAGE == LANGUAGE_SPANISH
+        snprintf(buf, sizeof(buf), "RANURA %u · %s · %s", (unsigned)UiGame_SaveSlot(), name, zone);
+        UiText_Draw(UI_FACE_VT323, UI_BODY_PX, POP_X + 20, POP_Y + 50, buf, UI_COL_INK);
+        snprintf(buf, sizeof(buf), "MEDALLAS %u · POKéDEX %u · %s", (unsigned)UiGame_BadgeCount(), (unsigned)UiGame_DexOwned(), time);
+        UiText_Draw(UI_FACE_VT323, UI_BODY_PX, POP_X + 20, POP_Y + 82, buf, UI_COL_INK_SOFT);
+        UiText_Draw(UI_FACE_VT323, UI_BODY_PX, POP_X + 20, POP_Y + 118,
+                    UiGame_SaveOverwritesOtherGame() ? "¡Sobrescribirá la otra partida!" : "¿Quieres guardar la partida?",
+                    UiGame_SaveOverwritesOtherGame() ? UI_COL_HP_LOW : UI_COL_INK);
+#else
         snprintf(buf, sizeof(buf), "SLOT %u · %s · %s", (unsigned)UiGame_SaveSlot(), name, zone);
         UiText_Draw(UI_FACE_VT323, UI_BODY_PX, POP_X + 20, POP_Y + 50, buf, UI_COL_INK);
         snprintf(buf, sizeof(buf), "BADGES %u · POKéDEX %u · TIME %s", (unsigned)UiGame_BadgeCount(), (unsigned)UiGame_DexOwned(), time);
@@ -362,10 +404,16 @@ static void BuildPopup(void)
         UiText_Draw(UI_FACE_VT323, UI_BODY_PX, POP_X + 20, POP_Y + 118,
                     UiGame_SaveOverwritesOtherGame() ? "This overwrites the other game!" : "Would you like to save the game?",
                     UiGame_SaveOverwritesOtherGame() ? UI_COL_HP_LOW : UI_COL_INK);
+#endif
     }
     else
+#if GAME_LANGUAGE == LANGUAGE_SPANISH
+        UiText_Draw(UI_FACE_VT323, UI_BODY_PX, POP_X + 20, POP_Y + 70, "¿Quieres retirarte?", UI_COL_INK);
+    static const char *const opt[2] = { "SÍ", "NO" };
+#else
         UiText_Draw(UI_FACE_VT323, UI_BODY_PX, POP_X + 20, POP_Y + 70, "Would you like to retire?", UI_COL_INK);
     static const char *const opt[2] = { "YES", "NO" };
+#endif
     for (int32_t i = 0; i < 2; i++)
     {
         const int32_t bx = POP_X + 16 + i * 208;
@@ -381,8 +429,13 @@ static void Build(void)
     BuildMenu();
     UiW_FooterBar();
     int32_t fx = 16;
+#if GAME_LANGUAGE == LANGUAGE_SPANISH
+    UiW_FooterGlyph(&fx, UI_GLYPH_CROSS, "Abrir");
+    UiW_FooterGlyph(&fx, UI_GLYPH_CIRCLE, "Cerrar");
+#else
     UiW_FooterGlyph(&fx, UI_GLYPH_CROSS, "Open");
     UiW_FooterGlyph(&fx, UI_GLYPH_CIRCLE, "Close");
+#endif
     char clock[8];
     UiGame_Clock(clock, sizeof(clock));
     UiW_FooterClock(clock);

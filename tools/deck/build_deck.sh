@@ -31,6 +31,7 @@ PARTS=""
 JOBS="$(nproc 2>/dev/null || echo 4)"
 [ "$JOBS" -gt 4 ] && JOBS=4
 CONTAINER="emerald-build"
+LANG_CODE="en"
 RUN=1
 FORCE_ASSETS=0
 
@@ -40,8 +41,9 @@ die()  { printf '\nERROR: %s\n' "$*" >&2; exit 1; }
 
 usage() {
     cat <<USAGE
-usage: $0 --rom <emerald.gba> [--dir <install dir>] [--parts-dir <dir>] [--jobs N] [--container NAME] [--no-run]
-  --rom        your own Pokemon Emerald dump (.gba). Needed the first time only.
+usage: $0 --rom <emerald.gba> [--lang en|es] [--dir <install dir>] [--parts-dir <dir>] [--jobs N] [--container NAME] [--no-run]
+  --rom        your own Pokemon Emerald dump (.gba). Needed the first time (and for --lang es).
+  --lang       game language: en (default) or es (Spanish, requires clean BPES ROM)
   --dir        where the build, SDL2 libraries, saves and settings live (default: \$HOME/emerald-deck)
   --parts-dir  put the SDL2 libraries, the build and the game files in this folder (no spaces); the launcher,
                saves and settings stay in --dir. Chosen automatically when --dir has a space.
@@ -55,6 +57,7 @@ USAGE
 while [ $# -gt 0 ]; do
     case "$1" in
         --rom) ROM="${2:-}"; shift 2 ;;
+        --lang) LANG_CODE="${2:-}"; shift 2 ;;
         --dir) DIR="${2:-}"; shift 2 ;;
         --parts-dir) PARTS="${2:-}"; shift 2 ;;
         --jobs) JOBS="${2:-}"; shift 2 ;;
@@ -65,6 +68,7 @@ while [ $# -gt 0 ]; do
         *) usage >&2; die "unknown argument: $1" ;;
     esac
 done
+case "$LANG_CODE" in en|es) ;; *) die "--lang must be 'en' or 'es' (got '$LANG_CODE')" ;; esac
 
 # ------------------------------------------------------------------ 1. checks
 say "1/6 Checking the Deck"
@@ -116,12 +120,12 @@ fi
 
 HAVE_ASSETS=0
 if [ "$FORCE_ASSETS" -eq 0 ] && [ -f "$REPO/.assets_ok" ] && [ -f "$REPO/assets/ui2/ui_atlas.bin" ]; then HAVE_ASSETS=1; fi
-if [ "$HAVE_ASSETS" -eq 0 ]; then
-    [ -n "$ROM" ] || { usage >&2; die "--rom is needed the first time (the game files are not in the repository)."; }
+if [ "$HAVE_ASSETS" -eq 0 ] || [ "$LANG_CODE" = "es" ]; then
+    [ -n "$ROM" ] || { usage >&2; die "--rom is needed (the game files are not in the repository, and --lang es needs a clean BPES ROM)."; }
     [ -f "$ROM" ] || die "ROM not found: $ROM"
     [ -r "$ROM" ] || die "ROM not readable: $ROM"
     ROM="$(cd "$(dirname "$ROM")" && pwd)/$(basename "$ROM")"
-    note "ROM: $ROM (only read to check it; it is not copied)"
+    note "ROM: $ROM (only read locally; never copied or uploaded)"
 else
     note "game files already present in the repository: ROM not needed"
 fi
@@ -302,8 +306,14 @@ if [ ! -f "$REPO/assets/ui/intro_margins.bin" ]; then
 fi
 
 # ------------------------------------------------------------------ 5. build
-say "5/6 Building the game (the first build takes a while, 15 to 40 minutes)"
-B="$PARTS/build"
+say "5/6 Building the game (language: $LANG_CODE; the first build takes a while, 15 to 40 minutes)"
+if [ "$LANG_CODE" = "es" ]; then
+    B="$PARTS/build-es"
+    CMAKE_LANG_ARGS="-DGAME_LANG=es -DBPES_ROM='$ROM'"
+else
+    B="$PARTS/build"
+    CMAKE_LANG_ARGS="-DGAME_LANG=en"
+fi
 CACHE="$B/CMakeCache.txt"
 if [ -f "$CACHE" ] && ! grep -q "^CMAKE_HOME_DIRECTORY:INTERNAL=$REPO\$" "$CACHE"; then
     note "stale CMake cache from another checkout, dropping it"
@@ -316,7 +326,7 @@ if [ -d "$B/dist/userdata" ] && [ ! -L "$B/dist/userdata" ]; then
     rm -rf "${B:?}/dist/userdata"
 fi
 ln -sfn "$DIR/userdata" "$B/dist/userdata"
-heavy "cmake -S '$REPO' -B '$B' -DDECK=ON -DDECK_DEPS32='$P' -DCMAKE_BUILD_TYPE=Release" || die "cmake configure failed (output above)"
+heavy "cmake -S '$REPO' -B '$B' -DDECK=ON -DDECK_DEPS32='$P' $CMAKE_LANG_ARGS -DCMAKE_BUILD_TYPE=Release" || die "cmake configure failed (output above)"
 heavy "cmake --build '$B' -j$JOBS" || die "build failed (output above); run the script again to continue, finished files are kept"
 DIST="$B/dist"
 { [ -x "$DIST/pokeemerald" ] && [ -f "$DIST/run.sh" ] && [ -d "$DIST/app0/voxel" ]; } || die "the build finished but $DIST is incomplete"

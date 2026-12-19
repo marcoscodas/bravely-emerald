@@ -62,6 +62,47 @@ set(DECK_LD "${VITA_LD}")
 set(DECK_OBJCOPY "${VITA_OBJCOPY}")
 
 set(GAME_DEFINES -DNONMATCHING -DPORTABLE -DPLATFORM_SDL2 -DPLATFORM_VITA -DRENDERER_FAST_DRAW -DVOXEL_SUPPORTED -DMODERN=1 -DUBFIX)
+
+# --- Localization (optional Spanish BPES overlay, out-of-source) ---
+set(GAME_LANG "en" CACHE STRING "Game language: en (default) or es (Spanish BPES)")
+set_property(CACHE GAME_LANG PROPERTY STRINGS en es)
+string(TOLOWER "${GAME_LANG}" GAME_LANG_LOWER)
+if(NOT GAME_LANG_LOWER STREQUAL "en" AND NOT GAME_LANG_LOWER STREQUAL "es")
+    message(FATAL_ERROR "Unsupported GAME_LANG '${GAME_LANG}'. Supported values: en, es")
+endif()
+set(L10N_OVERLAY_DIR "" CACHE PATH "Localization overlay directory (defaults to <build>/l10n when GAME_LANG=es)")
+set(BPES_ROM "" CACHE FILEPATH "Path to clean Spanish Pokemon Emerald (BPES) ROM for GAME_LANG=es")
+set(ASM_L10N_CPP_FLAGS "")
+set(PREPROC_OVERLAY_ARGS "")
+set(L10N_INCLUDE_FLAGS "")
+set(L10N_DEPENDS "")
+set(DECK_GAME_LANG "en")
+if(GAME_LANG_LOWER STREQUAL "es")
+    if(L10N_OVERLAY_DIR STREQUAL "")
+        set(L10N_OVERLAY_DIR "${CMAKE_BINARY_DIR}/l10n")
+    endif()
+    set(L10N_MARKER "${L10N_OVERLAY_DIR}/.l10n_ok")
+    if(NOT EXISTS "${L10N_MARKER}")
+        if(BPES_ROM STREQUAL "")
+            message(FATAL_ERROR "GAME_LANG=es requires either a staged L10N_OVERLAY_DIR or -DBPES_ROM=/path/to/esmeralda.gba")
+        endif()
+        find_package(Python3 REQUIRED COMPONENTS Interpreter)
+        execute_process(
+            COMMAND "${Python3_EXECUTABLE}" "${ROOT}/tools/l10n/stage_spanish.py"
+                --root "${ROOT}" --out "${L10N_OVERLAY_DIR}" --rom "${BPES_ROM}"
+            RESULT_VARIABLE L10N_STAGE_RESULT)
+        if(NOT L10N_STAGE_RESULT EQUAL 0)
+            message(FATAL_ERROR "Spanish localization staging failed (exit ${L10N_STAGE_RESULT})")
+        endif()
+    endif()
+    list(APPEND GAME_DEFINES -DGAME_LANGUAGE_OVERRIDE=LANGUAGE_SPANISH)
+    set(ASM_L10N_CPP_FLAGS "-DGAME_LANGUAGE_OVERRIDE=LANGUAGE_SPANISH")
+    set(PREPROC_OVERLAY_ARGS "-O '${L10N_OVERLAY_DIR}'")
+    set(L10N_INCLUDE_FLAGS "-iquote '${L10N_OVERLAY_DIR}/include' -iquote '${L10N_OVERLAY_DIR}/src' -iquote '${L10N_OVERLAY_DIR}' -iquote '${ROOT}/src'")
+    set(L10N_DEPENDS "${L10N_MARKER}")
+    set(DECK_GAME_LANG "es")
+    message(STATUS "Localization: Spanish (BPES) overlay at ${L10N_OVERLAY_DIR}")
+endif()
 option(VITA_LOGGING "Write VITA_LOG output to ux0:data/POKEVITA/debug.log" OFF)
 if(VITA_LOGGING)
     list(APPEND GAME_DEFINES -DVITA_LOGGING)
@@ -133,9 +174,10 @@ set(DECK_VERSION_H "${CMAKE_BINARY_DIR}/generated/deck_version.h")
 # configure_file rewrites the header only when its text changes
 file(WRITE "${DECK_VERSION_H}.in" "#define DECK_GAME_VERSION \"@DECK_GAME_VERSION@\"
 #define DECK_GAME_COMMIT \"@DECK_GAME_COMMIT@\"
+#define DECK_GAME_LANG \"@DECK_GAME_LANG@\"
 ")
 configure_file("${DECK_VERSION_H}.in" "${DECK_VERSION_H}" @ONLY)
-message(STATUS "Game version ${DECK_GAME_VERSION} (commit ${DECK_GAME_COMMIT})")
+message(STATUS "Game version ${DECK_GAME_VERSION} (commit ${DECK_GAME_COMMIT}, lang ${DECK_GAME_LANG})")
 
 set(GENERATED_C)
 # (-Wno-trigraphs: "??" in game text, strings.c, is never meant as a trigraph)
@@ -163,12 +205,21 @@ foreach(SOURCE IN LISTS GAME_C)
         set(EXTRA_PREPROC_FLAGS "${EXTRA_PREPROC_FLAGS} -I'${CMAKE_BINARY_DIR}/generated'")
         set(EXTRA_DEPENDS "${DECK_VERSION_H}")
     endif()
+    set(CPP_INPUT "${RELATIVE_SOURCE}")
+    set(DEP_SOURCE "${SOURCE}")
+    if(GAME_LANG_LOWER STREQUAL "es" AND EXISTS "${L10N_OVERLAY_DIR}/${RELATIVE_SOURCE}")
+        set(CPP_INPUT "${L10N_OVERLAY_DIR}/${RELATIVE_SOURCE}")
+        set(DEP_SOURCE "${L10N_OVERLAY_DIR}/${RELATIVE_SOURCE}")
+    endif()
+    if(L10N_DEPENDS)
+        list(APPEND EXTRA_DEPENDS "${L10N_DEPENDS}")
+    endif()
     add_custom_command(
         OUTPUT "${OUTPUT}"
         COMMAND "${CMAKE_COMMAND}" -E make_directory "${OUTPUT_DIR}"
-        COMMAND /bin/sh -c "cd '${ROOT}' && '${CMAKE_C_COMPILER}' -E -std=gnu99 -Wno-trigraphs -iquote include -iquote gflib ${GAME_DEFINES_STR} ${EXTRA_PREPROC_FLAGS} '${RELATIVE_SOURCE}' -o '${OUTPUT}.i' && '${PREPROC}' '${OUTPUT}.i' charmap.txt > '${OUTPUT}'"
-        DEPENDS "${SOURCE}" "${PREPROC}" "${ROOT}/charmap.txt" ${EXTRA_DEPENDS}
-        IMPLICIT_DEPENDS C "${SOURCE}"
+        COMMAND /bin/sh -c "cd '${ROOT}' && '${CMAKE_C_COMPILER}' -E -std=gnu99 -Wno-trigraphs ${L10N_INCLUDE_FLAGS} -iquote include -iquote gflib ${GAME_DEFINES_STR} ${EXTRA_PREPROC_FLAGS} '${CPP_INPUT}' -o '${OUTPUT}.i' && '${PREPROC}' ${PREPROC_OVERLAY_ARGS} '${OUTPUT}.i' charmap.txt > '${OUTPUT}'"
+        DEPENDS "${DEP_SOURCE}" "${PREPROC}" "${ROOT}/charmap.txt" ${EXTRA_DEPENDS}
+        IMPLICIT_DEPENDS C "${DEP_SOURCE}"
         VERBATIM)
     list(APPEND GENERATED_C "${OUTPUT}")
 endforeach()
@@ -197,13 +248,19 @@ foreach(SOURCE IN LISTS DATA_ASM SONG_ASM)
             DEPENDS "${SOURCE}"
             VERBATIM)
     else()
+        set(ASM_INPUT "${RELATIVE_SOURCE}")
+        set(DEP_SOURCE "${SOURCE}")
+        if(GAME_LANG_LOWER STREQUAL "es" AND EXISTS "${L10N_OVERLAY_DIR}/${RELATIVE_SOURCE}")
+            set(ASM_INPUT "${L10N_OVERLAY_DIR}/${RELATIVE_SOURCE}")
+            set(DEP_SOURCE "${L10N_OVERLAY_DIR}/${RELATIVE_SOURCE}")
+        endif()
         add_custom_command(
             OUTPUT "${OUTPUT}"
             COMMAND "${CMAKE_COMMAND}" -E make_directory "${OUTPUT_DIR}"
             # special_ids.inc is found through -I: an absolute path written inside the .s
             # would not be translated for a native assembler under MSYS2.
-            COMMAND /bin/sh -c "cd '${ROOT}' && { printf '.include \"special_ids.inc\"\\n'; '${PREPROC}' '${RELATIVE_SOURCE}' charmap.txt | '${VITA_CPP}' -I include -DMODERN=1 -DPORTABLE -DUBFIX | '${PREPROC}' -ie '${RELATIVE_SOURCE}' charmap.txt; } > '${OUTPUT}.s' && '${VITA_AS}' ${ASM_ARCH} -I . -I sound -I '${CMAKE_BINARY_DIR}/generated' -o '${OUTPUT}' '${OUTPUT}.s'"
-            DEPENDS "${SOURCE}" "${PREPROC}" "${ROOT}/charmap.txt" "${SPECIAL_IDS}"
+            COMMAND /bin/sh -c "cd '${ROOT}' && { printf '.include \"special_ids.inc\"\\n'; '${PREPROC}' ${PREPROC_OVERLAY_ARGS} '${ASM_INPUT}' charmap.txt | '${VITA_CPP}' -I include ${ASM_L10N_CPP_FLAGS} -DMODERN=1 -DPORTABLE -DUBFIX | '${PREPROC}' -ie '${ASM_INPUT}' charmap.txt; } > '${OUTPUT}.s' && '${VITA_AS}' ${ASM_ARCH} -I . -I sound -I '${CMAKE_BINARY_DIR}/generated' -o '${OUTPUT}' '${OUTPUT}.s'"
+            DEPENDS "${DEP_SOURCE}" "${PREPROC}" "${ROOT}/charmap.txt" "${SPECIAL_IDS}" ${L10N_DEPENDS}
             VERBATIM)
     endif()
     list(APPEND GENERATED_ASM "${OUTPUT}")
@@ -376,5 +433,16 @@ if(DECK)
     if(EXISTS "${ROOT}/assets/ui2")
         add_custom_command(TARGET pokeemerald POST_BUILD
             COMMAND "${CMAKE_COMMAND}" -E copy_directory "${ROOT}/assets/ui2" "${DECK_DIST}/app0/ui2")
+        if(GAME_LANG_LOWER STREQUAL "es" AND EXISTS "${L10N_OVERLAY_DIR}/graphics/interface/status_icons.4bpp")
+            find_package(Python3 QUIET COMPONENTS Interpreter)
+            if(Python3_FOUND)
+                add_custom_command(TARGET pokeemerald POST_BUILD
+                    COMMAND "${Python3_EXECUTABLE}" "${ROOT}/tools/ui2/build_atlas.py"
+                        --overlay "${L10N_OVERLAY_DIR}"
+                        --output "${DECK_DIST}/app0/ui2/ui_atlas.bin"
+                        --no-header
+                    COMMENT "Building localized Spanish UI2 atlas (ui_atlas.bin)")
+            endif()
+        endif()
     endif()
 endif()

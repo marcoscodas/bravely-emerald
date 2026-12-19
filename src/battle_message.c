@@ -1325,7 +1325,11 @@ static const u8 sText_ApostropheS[] = _("'s");
 
 // For displaying names of invalid moves.
 // This is large enough that the text for TYPE_ELECTRIC will exceed TEXT_BUFF_ARRAY_COUNT.
+#if GAME_LANGUAGE == LANGUAGE_SPANISH
+static const u8 sATypeMove_Table[NUMBER_OF_MON_TYPES][22] =
+#else
 static const u8 sATypeMove_Table[NUMBER_OF_MON_TYPES][17] =
+#endif
 {
     [TYPE_NORMAL]   = _("a NORMAL move"),
     [TYPE_FIGHTING] = _("a FIGHTING move"),
@@ -2283,6 +2287,45 @@ static const u8 *TryGetStatusString(u8 *src)
     return NULL;
 }
 
+#if GAME_LANGUAGE == LANGUAGE_SPANISH
+#define HANDLE_NICKNAME_STRING_CASE(battler, monIndex)                   \
+    if (GetBattlerSide(battler) != B_SIDE_PLAYER)                        \
+    {                                                                    \
+        GetMonData(&gEnemyParty[monIndex], MON_DATA_NICKNAME, text);     \
+    }                                                                    \
+    else                                                                 \
+    {                                                                    \
+        GetMonData(&gPlayerParty[monIndex], MON_DATA_NICKNAME, text);    \
+    }                                                                    \
+    /* Spanish ROM stores the prefix with a leading space and appends it \
+     * after the name (e.g. "POOCHYENA salvaje"). */                     \
+    StringGet_Nickname(text);                                            \
+    {                                                                    \
+        const u8 *end;                                                   \
+        toCpy = text;                                                    \
+        while (*toCpy != EOS)                                            \
+        {                                                                \
+            dst[dstID] = *toCpy;                                         \
+            dstID++;                                                     \
+            toCpy++;                                                     \
+        }                                                                \
+        end = toCpy;                                                     \
+        if (GetBattlerSide(battler) != B_SIDE_PLAYER)                    \
+        {                                                                \
+            if (gBattleTypeFlags & BATTLE_TYPE_TRAINER)                  \
+                toCpy = sText_FoePkmnPrefix;                             \
+            else                                                         \
+                toCpy = sText_WildPkmnPrefix;                            \
+            while (*toCpy != EOS)                                        \
+            {                                                            \
+                dst[dstID] = *toCpy;                                     \
+                dstID++;                                                 \
+                toCpy++;                                                 \
+            }                                                            \
+        }                                                                \
+        toCpy = end;                                                     \
+    }
+#else
 #define HANDLE_NICKNAME_STRING_CASE(battler, monIndex)                \
     if (GetBattlerSide(battler) != B_SIDE_PLAYER)                     \
     {                                                                   \
@@ -2304,6 +2347,7 @@ static const u8 *TryGetStatusString(u8 *src)
     }                                                                   \
     StringGet_Nickname(text);                                           \
     toCpy = text;
+#endif
 
 // Ensure the defined length for an item name can contain the full defined length of a berry name.
 // This ensures that custom Enigma Berry names will fit in the text buffer at the top of BattleStringExpandPlaceholders.
@@ -2806,18 +2850,27 @@ static void ExpandBattleTextBuffPlaceholders(const u8 *src, u8 *dst)
             if (GetBattlerSide(src[srcID + 1]) == B_SIDE_PLAYER)
             {
                 GetMonData(&gPlayerParty[src[srcID + 2]], MON_DATA_NICKNAME, nickname);
+                StringGet_Nickname(nickname);
+                StringAppend(dst, nickname);
             }
             else
             {
+                GetMonData(&gEnemyParty[src[srcID + 2]], MON_DATA_NICKNAME, nickname);
+                StringGet_Nickname(nickname);
+#if GAME_LANGUAGE == LANGUAGE_SPANISH
+                StringAppend(dst, nickname);
                 if (gBattleTypeFlags & BATTLE_TYPE_TRAINER)
                     StringAppend(dst, sText_FoePkmnPrefix);
                 else
                     StringAppend(dst, sText_WildPkmnPrefix);
-
-                GetMonData(&gEnemyParty[src[srcID + 2]], MON_DATA_NICKNAME, nickname);
+#else
+                if (gBattleTypeFlags & BATTLE_TYPE_TRAINER)
+                    StringAppend(dst, sText_FoePkmnPrefix);
+                else
+                    StringAppend(dst, sText_WildPkmnPrefix);
+                StringAppend(dst, nickname);
+#endif
             }
-            StringGet_Nickname(nickname);
-            StringAppend(dst, nickname);
             srcID += 3;
             break;
         case B_BUFF_STAT: // stats

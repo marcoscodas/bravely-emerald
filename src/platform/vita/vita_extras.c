@@ -176,6 +176,36 @@ int32_t VitaExtras_GetFast(FastExtraId id)
     return 0;
 }
 
+#if GAME_LANGUAGE == LANGUAGE_SPANISH
+const char *const gVitaExtrasOffOn[2] = { "NO", "SÍ" };
+static const char *const sSpeedValues[] = { "2X", "3X", "4X", "5X", NULL };
+static const char *const sFFButtonValues[] = { "MANTENER", "ALTERNAR", NULL };
+static const char *const sFilterValues[] = { "PÍXEL", "BILINEAL", "NÍTIDO", NULL };
+// Order = UI_THEME_* (src/platform/ui/ui_internal.h); RED is the default
+static const char *const sUiThemeValues[] = { "ROJO", "ESMERALDA", "CRISTAL", "TROPICAL", "REAL", NULL };
+static const char *const sVoxelFpsValues[] = { "30", "60", NULL };
+#ifdef PLATFORM_DECK
+static const char *const sVoxelQualityValues[] = { "BAJO", "MEDIO", "ALTO", NULL };
+// Level rows (deck_levels.h): index = stored value. 1 = AUTO is what old files stored as ON, so 0/1 keys keep their meaning.
+static const char *const sVoxelLevelValues[] = { "NO", "AUTO", "BAJO", "MEDIO", "ALTO", NULL };
+static const char *const sVoxelPitchValues[] = { "CLÁSICO", "36", "32", "28", "24", NULL };
+static const char *const sUiGlyphValues[] = { "NO", "GBA", "DECK", NULL };
+static const char *const sAmbientValues[] = { "NO", "BAJO", "MEDIO", "ALTO", NULL };
+static const char *const sAmbientDensityValues[] = { "ESCASO", "NORMAL", "FRECUENTE", NULL };
+static const char *const sTitleValues[] = { "ORIGINAL", "HD-2D", NULL };
+#endif
+static const char *const sSaveSlotValues[] = { "RANURA 1", "RANURA 2", "RANURA 3", NULL };
+static const char *const sDayNightValues[] = { "NO", "AUTO", NULL };
+static const char *const sClockSpeedValues[] = { "1X", "6X", "12X", "24X", "60X", "120X", "1000X", NULL };
+static const char *const sBattleSpeedValues[] = { "1X", "1.5X", "2X", "3X", "4X", NULL };
+static const char *const sLevelCapValues[] = { "NO", "LÍM. GIM.", "ESTRICTO", NULL };
+static const char *const sShinyOddsValues[] = { "1/8192", "1/4096", "1/1024", "1/256", "1/64", "SIEMPRE", NULL };
+#ifdef PLATFORM_DECK
+static const char *const sScreenModeValues[] = { "VENTANA", "P. COMPL.", NULL };
+#endif
+static const char *const sActionSetValues[] = { "EJECUTAR", NULL };
+static const char *const sGivePockets[] = { "OBJETOS", "POKÉ BALLS", "MT Y MO", "BAYAS", "OBJ. CLAVE", NULL };
+#else
 const char *const gVitaExtrasOffOn[2] = { "OFF", "ON" };
 static const char *const sSpeedValues[] = { "2X", "3X", "4X", "5X", NULL };
 static const char *const sFFButtonValues[] = { "HOLD", "TOGGLE", NULL };
@@ -201,6 +231,11 @@ static const char *const sLevelCapValues[] = { "OFF", "GYM CAP", "STRICT", NULL 
 static const char *const sShinyOddsValues[] = { "1/8192", "1/4096", "1/1024", "1/256", "1/64", "ALWAYS", NULL };
 #ifdef PLATFORM_DECK
 static const char *const sScreenModeValues[] = { "WINDOWED", "FULLSCREEN", NULL };
+#endif
+static const char *const sActionSetValues[] = { "EXECUTE", NULL };
+static const char *const sGivePockets[] = { "ITEMS", "POKE BALLS", "TMS & HMS", "BERRIES", "KEY ITEMS", NULL };
+#endif
+#ifdef PLATFORM_DECK
 
 // RESOLUTION row: the choices are the sane display modes found at start (deck_video.c), so it steps itself.
 static void ResolutionStep(int32_t direction)
@@ -213,8 +248,6 @@ static void ResolutionStep(int32_t direction)
     VitaExtras_Set("resolution", next);
 }
 #endif
-static const char *const sActionSetValues[] = { "EXECUTE", NULL };
-static const char *const sGivePockets[] = { "ITEMS", "POKE BALLS", "TMS & HMS", "BERRIES", "KEY ITEMS", NULL };
 static const char *const sGiveCounts[] = { "1", "5", "10", "50", "99", NULL };
 static const u8 sGiveCountValues[] = { 1, 5, 10, 50, 99 };
 
@@ -338,6 +371,119 @@ static void ActionMaxContestStats(void)
     PlaySE(SE_SUCCESS);
 }
 
+#if GAME_LANGUAGE == LANGUAGE_SPANISH
+const VitaExtra gVitaExtras[] = {
+    // ---- [GENERAL] ----
+    { VITA_TAB_GENERAL, "RITMO",      "VELOC. AVANCE RÁP.", "speed",            4, 1, sSpeedValues,       NULL, NULL, NULL },
+    { VITA_TAB_GENERAL, "RITMO",      "MODO BOTÓN AVANCE",  "ff_button",        2, 0, sFFButtonValues,    NULL, NULL, NULL },
+#ifdef PLATFORM_DECK
+    { VITA_TAB_GENERAL, "SONIDO",     "VOLUMEN AMBIENTE",   "ambient_level",    4, 2, sAmbientValues,     NULL, NULL, NULL },
+    { VITA_TAB_GENERAL, "SONIDO",     "FRECUENCIA AMBIENTE","ambient_density",  3, 0, sAmbientDensityValues, NULL, NULL, NULL },
+#endif
+    { VITA_TAB_GENERAL, "PANTALLA",   "ESCALADO 2D",        "filter",           3, 0, sFilterValues,      NULL, NULL, NULL },
+    { VITA_TAB_GENERAL, "PANTALLA",   "COLOR DE MENÚ",      "ui_theme",         5, 0, sUiThemeValues,     NULL, NULL, NULL },
+#ifdef PLATFORM_DECK
+#ifdef PLATFORM_WINDOWS
+    { VITA_TAB_GENERAL, "PANTALLA",   "MODO PANTALLA",      "fullscreen",       2, 0, sScreenModeValues,  NULL, NULL, NULL },
+#else
+    { VITA_TAB_GENERAL, "PANTALLA",   "MODO PANTALLA",      "fullscreen",       2, 1, sScreenModeValues,  NULL, NULL, NULL },
+#endif
+    { VITA_TAB_GENERAL, "PANTALLA",   "RESOLUCIÓN",         "resolution",       DECK_RES_MAX, 0, gDeckResValues, NULL, ResolutionStep, NULL },
+#endif
+#ifdef PLATFORM_DECK
+    { VITA_TAB_GENERAL, "INTERFAZ",   "CRISTAL PANELES",    "voxel_uiglass",    5, 1, sVoxelLevelValues,  NULL, NULL, NULL },
+    { VITA_TAB_GENERAL, "INTERFAZ",   "TINTE PANELES",      "voxel_uitint",     5, 1, sVoxelLevelValues,  NULL, NULL, NULL },
+    { VITA_TAB_GENERAL, "INTERFAZ",   "NITIDEZ DE TEXTO",   "voxel_uitext",     5, 1, sVoxelLevelValues,  NULL, NULL, NULL },
+    { VITA_TAB_GENERAL, "INTERFAZ",   "CURSOR DE MENÚ",     "voxel_uisel",      5, 1, sVoxelLevelValues,  NULL, NULL, NULL },
+    { VITA_TAB_GENERAL, "INTERFAZ",   "ANIMACIÓN MENÚ",     "voxel_uianim",     5, 1, sVoxelLevelValues,  NULL, NULL, NULL },
+    { VITA_TAB_GENERAL, "INTERFAZ",   "BARRAS DE PS",       "voxel_uibars",     5, 1, sVoxelLevelValues,  NULL, NULL, NULL },
+    { VITA_TAB_GENERAL, "INTERFAZ",   "ICONOS DE BOTÓN",    "voxel_uiglyphs",   3, 2, sUiGlyphValues,     NULL, NULL, NULL },
+    { VITA_TAB_GENERAL, "INTERFAZ",   "UI PANORÁMICA",      "voxel_uilayout",   5, 1, sVoxelLevelValues,  NULL, NULL, NULL },
+#endif
+
+    // ---- [MUNDO] ----
+    { VITA_TAB_WORLD,   "MOTOR",      "DIORAMA 3D VOXEL",   "voxel_3d",         2, 1, gVitaExtrasOffOn,   NULL, NULL, NULL },
+#ifdef PLATFORM_DECK
+    { VITA_TAB_WORLD,   "MOTOR",      "DESENFOQUE (DOF)",   "voxel_blur",       5, 1, sVoxelLevelValues,  NULL, NULL, NULL },
+#else
+    { VITA_TAB_WORLD,   "MOTOR",      "DESENFOQUE (DOF)",   "voxel_blur",       2, 1, gVitaExtrasOffOn,   NULL, NULL, NULL },
+#endif
+    { VITA_TAB_WORLD,   "MOTOR",      "FPS OBJETIVO",       "voxel_fps",        2, 0, sVoxelFpsValues,    NULL, NULL, NULL },
+#ifdef PLATFORM_DECK
+    { VITA_TAB_WORLD,   "EFECTOS",    "PERFIL EFECTOS",     "voxel_quality",    3, 1, sVoxelQualityValues, NULL, NULL, NULL },
+    { VITA_TAB_WORLD,   "EFECTOS",    "SHADERS",            "voxel_shaders",    2, 1, gVitaExtrasOffOn,    NULL, NULL, NULL },
+    { VITA_TAB_WORLD,   "EFECTOS",    "TONO DE COLOR",      "voxel_grade",      5, 1, sVoxelLevelValues, NULL, NULL, NULL },
+    { VITA_TAB_WORLD,   "EFECTOS",    "BLOOM",              "voxel_bloom",      5, 1, sVoxelLevelValues, NULL, NULL, NULL },
+    { VITA_TAB_WORLD,   "EFECTOS",    "VIENTO EN FLORA",    "voxel_sway",       5, 1, sVoxelLevelValues, NULL, NULL, NULL },
+    { VITA_TAB_WORLD,   "EFECTOS",    "HIERBA Y FLORES",    "voxel_grass",      5, 1, sVoxelLevelValues, NULL, NULL, NULL },
+    { VITA_TAB_WORLD,   "EFECTOS",    "GOTAS DE LLUVIA",    "voxel_rain",       5, 1, sVoxelLevelValues, NULL, NULL, NULL },
+    { VITA_TAB_WORLD,   "EFECTOS",    "SUELO MOJADO",       "voxel_wet",        5, 1, sVoxelLevelValues, NULL, NULL, NULL },
+    { VITA_TAB_WORLD,   "EFECTOS",    "NIEBLA LLUVIA",      "voxel_mist",       5, 1, sVoxelLevelValues, NULL, NULL, NULL },
+    { VITA_TAB_WORLD,   "EFECTOS",    "SALPICADURAS",       "voxel_splash",     5, 1, sVoxelLevelValues, NULL, NULL, NULL },
+    { VITA_TAB_WORLD,   "EFECTOS",    "PARTÍCULAS",         "voxel_particles",  5, 1, sVoxelLevelValues, NULL, NULL, NULL },
+    { VITA_TAB_WORLD,   "EFECTOS",    "DESTELLOS AGUA",     "voxel_glint",      5, 1, sVoxelLevelValues, NULL, NULL, NULL },
+    { VITA_TAB_WORLD,   "EFECTOS",    "CONTORNO PERSONAJE", "voxel_outline",    5, 1, sVoxelLevelValues, NULL, NULL, NULL },
+    { VITA_TAB_WORLD,   "EFECTOS",    "SOMBRAS SUAVES",     "voxel_shadow",     5, 1, sVoxelLevelValues, NULL, NULL, NULL },
+    { VITA_TAB_WORLD,   "EFECTOS",    "RESOLUCIÓN 3D",      "voxel_res",        5, 1, sVoxelLevelValues, NULL, NULL, NULL },
+    { VITA_TAB_WORLD,   "EFECTOS",    "GRADACIÓN LUT",      "voxel_lut",        5, 1, sVoxelLevelValues, NULL, NULL, NULL },
+    { VITA_TAB_WORLD,   "EFECTOS",    "RELIEVE (BUMP)",     "voxel_bump",       5, 1, sVoxelLevelValues, NULL, NULL, NULL },
+    { VITA_TAB_WORLD,   "EFECTOS",    "BRILLO PROF. UI",    "voxel_uiglow",     5, 1, sVoxelLevelValues, NULL, NULL, NULL },
+    { VITA_TAB_WORLD,   "EFECTOS",    "DETALLE SUELO",      "voxel_groundrelief", 5, 1, sVoxelLevelValues, NULL, NULL, NULL },
+    { VITA_TAB_WORLD,   "EFECTOS",    "FONDO COMBATE",      "voxel_battledim",  5, 1, sVoxelLevelValues, NULL, NULL, NULL },
+    { VITA_TAB_WORLD,   "EFECTOS",    "EFECTOS COMBATE",    "voxel_battlefx",   5, 1, sVoxelLevelValues, NULL, NULL, NULL },
+    { VITA_TAB_WORLD,   "EFECTOS",    "SOMBRAS SOLARES",    "voxel_sunshadow",  5, 1, sVoxelLevelValues, NULL, NULL, NULL },
+    { VITA_TAB_WORLD,   "EFECTOS",    "OCLUSIÓN AMBIENT.",  "voxel_ao",         5, 1, sVoxelLevelValues, NULL, NULL, NULL },
+    { VITA_TAB_WORLD,   "EFECTOS",    "ESCENARIO COMBATE",  "voxel_battlescene", 5, 1, sVoxelLevelValues, NULL, NULL, NULL },
+    { VITA_TAB_WORLD,   "EFECTOS",    "SOMBRAS NUBES",      "voxel_clouds",     5, 1, sVoxelLevelValues, NULL, NULL, NULL },
+    { VITA_TAB_WORLD,   "EFECTOS",    "VENTANAS NOCHE",     "voxel_windows",    5, 1, sVoxelLevelValues, NULL, NULL, NULL },
+    { VITA_TAB_WORLD,   "EFECTOS",    "SOMBRA ÁRBOLES",     "voxel_crowns",     5, 1, sVoxelLevelValues, NULL, NULL, NULL },
+    { VITA_TAB_WORLD,   "EFECTOS",    "LUZ EN SPRITES",     "voxel_sprlight",   5, 1, sVoxelLevelValues, NULL, NULL, NULL },
+    { VITA_TAB_WORLD,   "EFECTOS",    "SOMBRAS VOLADOR.",   "voxel_flyshadow",  5, 1, sVoxelLevelValues, NULL, NULL, NULL },
+    { VITA_TAB_WORLD,   "EFECTOS",    "RAYOS DE LUZ",       "voxel_shafts",     5, 1, sVoxelLevelValues, NULL, NULL, NULL },
+    { VITA_TAB_WORLD,   "EFECTOS",    "TILT-SHIFT",         "voxel_tiltshift",  5, 1, sVoxelLevelValues, NULL, NULL, NULL },
+    { VITA_TAB_WORLD,   "EFECTOS",    "EFECTOS INTRO",      "voxel_flatfx",     5, 1, sVoxelLevelValues, NULL, NULL, NULL },
+    { VITA_TAB_WORLD,   "EFECTOS",    "PANTALLA TÍTULO",    "voxel_title",      2, 1, sTitleValues, NULL, NULL, NULL },
+    { VITA_TAB_WORLD,   "EFECTOS",    "DESTELLO REVEL.",    "voxel_reveal",     2, 1, gVitaExtrasOffOn, NULL, NULL, NULL },
+    { VITA_TAB_WORLD,   "EFECTOS",    "INCLIN. CÁMARA",     "voxel_pitch",      5, 2, sVoxelPitchValues,   NULL, NULL, NULL },
+#endif
+    { VITA_TAB_WORLD,   "TIEMPO",     "DÍA / NOCHE",        "day_night",        2, 1, sDayNightValues,    NULL, NULL, NULL },
+    { VITA_TAB_WORLD,   "TIEMPO",     "ENCUENTROS HORAR.",  "timed_encounters", 2, 1, gVitaExtrasOffOn,   NULL, NULL, NULL },
+    { VITA_TAB_WORLD,   "TIEMPO",     "VELOC. RELOJ",       "clock_speed",      7, 0, sClockSpeedValues,  NULL, NULL, NULL },
+    { VITA_TAB_WORLD,   "COMPAÑERO",  "POKÉMON SEGUIDOR",   "follower",         2, 1, gVitaExtrasOffOn,   NULL, NULL, NULL },
+    { VITA_TAB_WORLD,   "EXPLORAR",   "CORRER INTERIORES",  "run_indoors",      2, 1, gVitaExtrasOffOn,   NULL, NULL, NULL },
+    { VITA_TAB_WORLD,   "EXPLORAR",   "AUTOCORRER (SIN B)", "auto_run",         2, 0, gVitaExtrasOffOn,   NULL, NULL, NULL },
+    { VITA_TAB_WORLD,   "EXPLORAR",   "ATAJOS MO MOCHILA",  "field_hms",        2, 1, gVitaExtrasOffOn,   NULL, NULL, NULL },
+    { VITA_TAB_WORLD,   "EXPLORAR",   "AVISO REPELENTE",    "repel_prompt",     2, 1, gVitaExtrasOffOn,   NULL, NULL, NULL },
+
+    // ---- [COMBATE] ----
+    { VITA_TAB_BATTLE,  "ARENA",      "COMBATE 3D VOXEL",   "voxel_battle",     2, 1, gVitaExtrasOffOn,   NULL, NULL, NULL },
+    { VITA_TAB_BATTLE,  "ARENA",      "VELOC. COMBATE",     "battle_speed",     5, 0, sBattleSpeedValues, NULL, NULL, NULL },
+    { VITA_TAB_BATTLE,  "MECÁNICAS",  "DIV. FÍS./ESP.",     "move_split",       2, 1, gVitaExtrasOffOn,   NULL, NULL, NULL },
+    { VITA_TAB_BATTLE,  "MECÁNICAS",  "REPARTIR EXP EQUIPO","exp_share",        2, 0, gVitaExtrasOffOn,   NULL, NULL, NULL },
+    { VITA_TAB_BATTLE,  "MECÁNICAS",  "EXP AL CAPTURAR",    "exp_catch",        2, 1, gVitaExtrasOffOn,   NULL, NULL, NULL },
+    { VITA_TAB_BATTLE,  "DATOS",      "VER IVS Y EVS",      "ivs_evs",          2, 1, gVitaExtrasOffOn,   NULL, NULL, NULL },
+
+    // ---- [MODOS] ----
+    { VITA_TAB_MODES,   "DESAFÍO",    "MODO NUZLOCKE",      "nuzlocke",         2, 0, gVitaExtrasOffOn,   NULL, NULL, NULL },
+    { VITA_TAB_MODES,   "DESAFÍO",    "LÍMITE DE NIVEL",    "level_cap",        3, 0, sLevelCapValues,    NULL, NULL, NULL },
+    { VITA_TAB_MODES,   "PERFILES",   "RANURA GUARDADO",    "save_slot",        3, 0, sSaveSlotValues,    NULL, NULL, NULL },
+
+    // ---- [TRUCOS] ----
+    { VITA_TAB_CHEATS,  "COMODIDAD",  "MT INFINITAS",       "infinite_tms",     2, 1, gVitaExtrasOffOn,   NULL, NULL, NULL },
+    { VITA_TAB_CHEATS,  "COMODIDAD",  "EVO INTERC. NV.40",  "trade_evo",        2, 1, gVitaExtrasOffOn,   NULL, NULL, NULL },
+    { VITA_TAB_CHEATS,  "COMODIDAD",  "HUEVOS RÁPIDOS",     "fast_eggs",        2, 0, gVitaExtrasOffOn,   NULL, NULL, NULL },
+    { VITA_TAB_CHEATS,  "ENCUENTROS", "PROB. SHINY",        "shiny_odds",       6, 0, sShinyOddsValues,   NULL, NULL, NULL },
+    { VITA_TAB_CHEATS,  "ENCUENTROS", "CAPTURA SEGURA",     "always_catch",     2, 0, gVitaExtrasOffOn,   NULL, NULL, NULL },
+    { VITA_TAB_CHEATS,  "DINERO",     "DINERO MÁX. (999K)", "give_money",       0, 0, sActionSetValues,   ActionInfiniteMoney,     NULL, NULL },
+    { VITA_TAB_CHEATS,  "DAR OBJ.",   "BOLSILLO",           "give_pocket",      5, 0, sGivePockets,       NULL, NULL, NULL },
+    { VITA_TAB_CHEATS,  "DAR OBJ.",   "OBJETO",             "give_item",        0, 0, NULL,               NULL, GiveItemStep, GiveItemText },
+    { VITA_TAB_CHEATS,  "DAR OBJ.",   "CANTIDAD",           "give_count",       5, 0, sGiveCounts,        NULL, NULL, NULL },
+    { VITA_TAB_CHEATS,  "DAR OBJ.",   "ENTREGAR OBJETO",    "give_now",         0, 0, sActionSetValues,   GiveItemsNow,            NULL, NULL },
+    { VITA_TAB_CHEATS,  "POKÉDEX",    "COMPLETAR HOENN",    "dex_hoenn",        0, 0, sActionSetValues,   ActionCompleteHoennDex,  NULL, NULL },
+    { VITA_TAB_CHEATS,  "POKÉDEX",    "DESBL. NACIONAL",    "dex_national",     0, 0, sActionSetValues,   ActionCompleteNationalDex, NULL, NULL },
+    { VITA_TAB_CHEATS,  "CONCURSOS",  "MÁX. CONCURSO",      "max_contest",      0, 0, sActionSetValues,   ActionMaxContestStats,     NULL, NULL },
+};
+#else
 const VitaExtra gVitaExtras[] = {
     // ---- [GENERAL] ----
     { VITA_TAB_GENERAL, "PACING",     "FAST FWD SPEED",    "speed",            4, 1, sSpeedValues,       NULL, NULL, NULL },
@@ -449,6 +595,7 @@ const VitaExtra gVitaExtras[] = {
     { VITA_TAB_CHEATS,  "POKEDEX",    "UNLOCK NATIONAL",   "dex_national",     0, 0, sActionSetValues,   ActionCompleteNationalDex, NULL, NULL },
     { VITA_TAB_CHEATS,  "CONTESTS",   "MAX CONTEST STATS", "max_contest",      0, 0, sActionSetValues,   ActionMaxContestStats,     NULL, NULL },
 };
+#endif
 
 const uint32_t gVitaExtraCount = sizeof(gVitaExtras) / sizeof(gVitaExtras[0]);
 

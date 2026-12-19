@@ -301,7 +301,7 @@ static void RenderBattleActionsDeck(uint16_t *const dst, const size_t pitch, con
     VitaUiPlate_DrawBtaPlate(dst, pitch, clip, hasQuickBall ? VITA_BTA_FIGHT_WIDE : VITA_BTA_FIGHT_FULL,
                              6, 120, fightW, 46, sHueFight, fightState, sBlinkPhase);
 
-    VitaUiArt_DrawStrAscii(dst, pitch, clip, VITA_FONT_NORMAL, inSafari ? "BALL" : "FIGHT",
+    VitaUiArt_DrawStrAscii(dst, pitch, clip, VITA_FONT_NORMAL, inSafari ? "BALL" : VITA_L10N("FIGHT", "LUCHA"),
                            24, 134, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
 
     if (hasQuickBall)
@@ -315,8 +315,12 @@ static void RenderBattleActionsDeck(uint16_t *const dst, const size_t pitch, con
 
     // Bottom action row: BAG, POKEMON, RUN
     static const int32_t rowX[3] = { 6, 110, 214 };
-    static const char *const labels[3] = { "BAG", "POKEMON", "RUN" };
-    static const char *const safariLabels[3] = { "POKEBLOCK", "GO NEAR", "RUN" };
+    static const char *const labels[3] = {
+        VITA_L10N("BAG", "MOCHILA"), VITA_L10N("POKEMON", "POKÉMON"), VITA_L10N("RUN", "HUIR")
+    };
+    static const char *const safariLabels[3] = {
+        VITA_L10N("POKEBLOCK", "POKÉCUBO"), VITA_L10N("GO NEAR", "ACERCARSE"), VITA_L10N("RUN", "HUIR")
+    };
     const VitaUiRgb hues[3] = { sHueBag, sHueMon, sHueRun };
 
     for (int32_t k = 0; k < 3; ++k)
@@ -390,30 +394,30 @@ static void RenderBattleMovesDeck(uint16_t *const dst, const size_t pitch, const
         // Move split category: PHY / SPC / STA
         const uint8_t category = (gBattleMoves[move].power == 0) ? MOVE_CATEGORY_STATUS
                                : (IS_MOVE_PHYSICAL(move, moveType) ? MOVE_CATEGORY_PHYSICAL : MOVE_CATEGORY_SPECIAL);
-        const char *const catStr = (category == MOVE_CATEGORY_PHYSICAL) ? "PHY"
-                                 : (category == MOVE_CATEGORY_SPECIAL) ? "SPC" : "STA";
+        const char *const catStr = (category == MOVE_CATEGORY_PHYSICAL) ? VITA_L10N("PHY", "FÍS")
+                                 : (category == MOVE_CATEGORY_SPECIAL) ? VITA_L10N("SPC", "ESP") : VITA_L10N("STA", "EST");
         VitaUiArt_DrawStrAsciiRight(dst, pitch, clip, VITA_FONT_SMALL, catStr, x + 138, y + 32, UI_INK_MINT, VITA_UI_NO_SHADOW);
 
         // Effectiveness hint against target
         const int32_t mult = CalculateEffectivenessMultiplier(moveType, targetSpecies);
         if (mult == 0)
-            VitaUiArt_DrawStrAscii(dst, pitch, clip, VITA_FONT_SMALL_NARROW, "NO EFFECT", x + 10, y + 54, UI_INK_MUTED, VITA_UI_NO_SHADOW);
+            VitaUiArt_DrawStrAscii(dst, pitch, clip, VITA_FONT_SMALL_NARROW, VITA_L10N("NO EFFECT", "NO AFECTA"), x + 10, y + 54, UI_INK_MUTED, VITA_UI_NO_SHADOW);
         else if (mult > 10)
-            VitaUiArt_DrawStrAscii(dst, pitch, clip, VITA_FONT_SMALL_NARROW, "SUPER EFF.", x + 10, y + 54, UI_INK_GOLD, VITA_UI_NO_SHADOW);
+            VitaUiArt_DrawStrAscii(dst, pitch, clip, VITA_FONT_SMALL_NARROW, VITA_L10N("SUPER EFF.", "MUY EFICAZ"), x + 10, y + 54, UI_INK_GOLD, VITA_UI_NO_SHADOW);
         else if (mult < 10)
-            VitaUiArt_DrawStrAscii(dst, pitch, clip, VITA_FONT_SMALL_NARROW, "NOT VERY", x + 10, y + 54, UI_INK_RED, VITA_UI_NO_SHADOW);
+            VitaUiArt_DrawStrAscii(dst, pitch, clip, VITA_FONT_SMALL_NARROW, VITA_L10N("NOT VERY", "POCO EFIC."), x + 10, y + 54, UI_INK_RED, VITA_UI_NO_SHADOW);
     }
 
     // Cancel Button
     const uint8_t cancelState = (sCursorPos == 4) ? VITA_PLATE_FOCUS : VITA_PLATE_NORMAL;
     VitaUiPlate_DrawBtaPlate(dst, pitch, clip, VITA_BTA_CANCEL, 84, 192, 152, 26, sHueCancel, cancelState, sBlinkPhase);
-    VitaUiArt_DrawStrAsciiCenter(dst, pitch, clip, VITA_FONT_NORMAL, "CANCEL", 160, 196, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
+    VitaUiArt_DrawStrAsciiCenter(dst, pitch, clip, VITA_FONT_NORMAL, VITA_L10N("CANCEL", "ATRÁS"), 160, 196, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
 }
 
 static void RenderBattleTargetDeck(uint16_t *const dst, const size_t pitch, const VitaUiClip *const clip)
 {
     VitaUiPlate_Draw(dst, pitch, clip, 20, 20, 280, 200, 6, kPlateCard, VITA_PLATE_NORMAL, 0, 18);
-    VitaUiArt_DrawStrAsciiCenter(dst, pitch, clip, VITA_FONT_NORMAL, "CHOOSE TARGET", 160, 24, UI_INK_DARK, VITA_UI_NO_SHADOW);
+    VitaUiArt_DrawStrAsciiCenter(dst, pitch, clip, VITA_FONT_NORMAL, VITA_L10N("CHOOSE TARGET", "ELIGE OBJETIVO"), 160, 24, UI_INK_DARK, VITA_UI_NO_SHADOW);
 
     for (int32_t i = 0; i < 2; ++i)
     {
@@ -432,7 +436,7 @@ static void RenderBattleTargetDeck(uint16_t *const dst, const size_t pitch, cons
         VitaUiArt_DrawStrAscii(dst, pitch, clip, VITA_FONT_NORMAL, nameBuf, 52, y + 14, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
 
         char hpBuf[24];
-        snprintf(hpBuf, sizeof(hpBuf), "HP: %d/%d", (int32_t)mon->hp, (int32_t)mon->maxHP);
+        snprintf(hpBuf, sizeof(hpBuf), VITA_L10N("HP: %d/%d", "PS: %d/%d"), (int32_t)mon->hp, (int32_t)mon->maxHP);
         VitaUiArt_DrawStrAsciiRight(dst, pitch, clip, VITA_FONT_SMALL, hpBuf, 268, y + 16, UI_INK_MINT, VITA_UI_NO_SHADOW);
     }
 }

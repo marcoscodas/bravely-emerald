@@ -415,13 +415,15 @@ void VitaUiArt_AsciiToGba(const char *const ascii, uint8_t *const outGba, const 
             case 0xADU: outGba[d++] = CHAR_i_ACUTE; break; // í
             case 0xB3U: outGba[d++] = CHAR_o_ACUTE; break; // ó
             case 0xBAU: outGba[d++] = CHAR_u_ACUTE; break; // ú
-            case 0xB1U: outGba[d++] = 0x69U; break;        // ñ
+            case 0xBCU: outGba[d++] = CHAR_u_DIAERESIS; break; // ü
+            case 0xB1U: outGba[d++] = CHAR_n_TILDE; break; // ñ
             case 0x81U: outGba[d++] = CHAR_A_ACUTE; break; // Á
             case 0x89U: outGba[d++] = CHAR_E_ACUTE; break; // É
             case 0x8DU: outGba[d++] = CHAR_I_ACUTE; break; // Í
             case 0x93U: outGba[d++] = CHAR_O_ACUTE; break; // Ó
             case 0x9AU: outGba[d++] = CHAR_U_ACUTE; break; // Ú
-            case 0x91U: outGba[d++] = 0x68U; break;        // Ñ
+            case 0x9CU: outGba[d++] = CHAR_U_DIAERESIS; break; // Ü
+            case 0x91U: outGba[d++] = CHAR_N_TILDE; break; // Ñ
             case 0x97U: outGba[d++] = CHAR_MULT_SIGN; break; // ×
             default:    outGba[d++] = CHAR_SPACE; break;
             }
@@ -432,6 +434,8 @@ void VitaUiArt_AsciiToGba(const char *const ascii, uint8_t *const outGba, const 
             const uint8_t c1 = (uint8_t)ascii[s++];
             if (c1 == 0xA1U) outGba[d++] = CHAR_INV_EXCL_MARK;
             else if (c1 == 0xBFU) outGba[d++] = CHAR_INV_QUESTION_MARK;
+            else if (c1 == 0xBAU) outGba[d++] = CHAR_MASCULINE_ORDINAL;
+            else if (c1 == 0xAAU) outGba[d++] = CHAR_FEMININE_ORDINAL;
             else if (c1 == 0xB7U) outGba[d++] = CHAR_PERIOD;
             else outGba[d++] = CHAR_SPACE;
             continue;
@@ -509,11 +513,29 @@ void VitaUiArt_GbaToAscii(const uint8_t *const gba, char *const outAscii, const 
         case CHAR_U_ACUTE:
             if (d + 2U < cap) { outAscii[d++] = (char)0xC3; outAscii[d++] = (char)0x9A; } else outAscii[d++] = 'U';
             break;
-        case 0x68U:
+        case CHAR_u_DIAERESIS:
+            if (d + 2U < cap) { outAscii[d++] = (char)0xC3; outAscii[d++] = (char)0xBC; } else outAscii[d++] = 'u';
+            break;
+        case CHAR_U_DIAERESIS:
+            if (d + 2U < cap) { outAscii[d++] = (char)0xC3; outAscii[d++] = (char)0x9C; } else outAscii[d++] = 'U';
+            break;
+        case CHAR_N_TILDE:
             if (d + 2U < cap) { outAscii[d++] = (char)0xC3; outAscii[d++] = (char)0x91; } else outAscii[d++] = 'N';
             break;
-        case 0x69U:
+        case CHAR_n_TILDE:
             if (d + 2U < cap) { outAscii[d++] = (char)0xC3; outAscii[d++] = (char)0xB1; } else outAscii[d++] = 'n';
+            break;
+        case CHAR_INV_EXCL_MARK:
+            if (d + 2U < cap) { outAscii[d++] = (char)0xC2; outAscii[d++] = (char)0xA1; } else outAscii[d++] = '!';
+            break;
+        case CHAR_INV_QUESTION_MARK:
+            if (d + 2U < cap) { outAscii[d++] = (char)0xC2; outAscii[d++] = (char)0xBF; } else outAscii[d++] = '?';
+            break;
+        case CHAR_MASCULINE_ORDINAL:
+            if (d + 2U < cap) { outAscii[d++] = (char)0xC2; outAscii[d++] = (char)0xBA; } else outAscii[d++] = 'o';
+            break;
+        case CHAR_FEMININE_ORDINAL:
+            if (d + 2U < cap) { outAscii[d++] = (char)0xC2; outAscii[d++] = (char)0xAA; } else outAscii[d++] = 'a';
             break;
         case CHAR_PK:
             outAscii[d++] = 'P';

@@ -240,10 +240,35 @@ class WindowTests(unittest.TestCase):
         w = self.window()
         d = SettingsDialog(w)
         self.assertEqual(d.values()["cpu"], "low")              # the default works untouched
+        self.assertEqual(d.values()["lang"], "auto")            # auto matches clean BPES ROM to Spanish
         d.close()
         h = HelpDialog(w)
         self.assertIn("Add it to Steam", h.view.toPlainText())
         h.close()
+        w.close()
+
+    def test_language_auto_and_spanish_validation(self):
+        from core.settings import save_settings
+        from tests.test_core import make_rom
+        w = self.window()
+        d = tempfile.mkdtemp()
+        rom = os.path.join(d, "es.gba")
+        make_rom(rom)
+        bpes_ok = {"ok": True, "code": "BPES", "lang": "es", "sha1_match": True, "message": "ok"}
+        with mock.patch("ui.main_window.validate_rom", return_value=bpes_ok):
+            w.rom_edit.setText(rom)
+            w.check_rom()
+            self.assertTrue(w.rom_ok)
+            self.assertIn("will build in Spanish", w.rom_text.text())
+            self.assertEqual(w.build_opts()["lang"], "auto")
+            save_settings({"lang": "en"})
+            w.check_rom()
+            self.assertTrue(w.rom_ok)
+            self.assertIn("will build in English", w.rom_text.text())
+        save_settings({"lang": "es"})
+        w.check_rom()                                           # synthetic BPEE fails Spanish requirement
+        self.assertFalse(w.rom_ok)
+        self.assertIn("clean Spain BPES ROM", w.rom_text.text())
         w.close()
 
 

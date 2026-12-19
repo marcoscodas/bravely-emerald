@@ -344,7 +344,11 @@ static bool Hit(int32_t tx, int32_t ty, int32_t x, int32_t y, int32_t w, int32_t
 
 static void Commands(u8 b, bool safari, bool tap, int32_t tx, int32_t ty)
 {
+#if GAME_LANGUAGE == LANGUAGE_SPANISH
+    static const char *const kLabels[2][4] = { { "LUCHA", "MOCHILA", "POKéMON", "HUIR" }, { "BALL", "POKéCUBO", "ACERCARSE", "HUIR" } };
+#else
     static const char *const kLabels[2][4] = { { "FIGHT", "BAG", "POKéMON", "RUN" }, { "BALL", "POKéBLOCK", "GO NEAR", "RUN" } };
+#endif
     const int32_t x0 = UI_SCREEN_W - 16 - 400, y0 = BOX_Y + 18, cw = 195, ch = 56;
     const u8 cursor = gActionSelectionCursor[b] & 3;
     for (int32_t i = 0; i < 4; i++)
@@ -364,9 +368,15 @@ static void PromptText(u8 b, bool safari)
     char name[24];
     if (safari) UiGame_PlayerName(name, sizeof(name));
     else UiGame_Text(gBattleMons[b].nickname, name, sizeof(name));
+#if GAME_LANGUAGE == LANGUAGE_SPANISH
+    UiText_Draw(UI_FACE_VT323, UI_DIALOG_PX, 28, BOX_Y + 22, "¿Qué debería hacer", UI_COL_INK);
+    const int32_t w = UiText_Draw(UI_FACE_VT323, UI_DIALOG_PX, 28, BOX_Y + 72, name, TH->em);
+    UiText_Draw(UI_FACE_VT323, UI_DIALOG_PX, 28 + w, BOX_Y + 72, "?", UI_COL_INK);
+#else
     UiText_Draw(UI_FACE_VT323, UI_DIALOG_PX, 28, BOX_Y + 22, "What will", UI_COL_INK);
     const int32_t w = UiText_Draw(UI_FACE_VT323, UI_DIALOG_PX, 28, BOX_Y + 72, name, TH->em);
     UiText_Draw(UI_FACE_VT323, UI_DIALOG_PX, 28 + w, BOX_Y + 72, " do?", UI_COL_INK);
+#endif
 }
 
 static void Moves(u8 b, int st, bool tap, int32_t tx, int32_t ty)
@@ -406,6 +416,16 @@ static void Moves(u8 b, int st, bool tap, int32_t tx, int32_t ty)
     const u16 move = mi->moves[sel];
     if (st == ST_TARGET)
     {
+#if GAME_LANGUAGE == LANGUAGE_SPANISH
+        UiText_Draw(UI_FACE_PS2P, 16, px + 16, py + 14, "OBJETIVO", UI_COL_ON_SOFT);
+        const u8 t = gMultiUsePlayerCursor;
+        if (t < gBattlersCount)
+        {
+            UiGame_Text(gBattleMons[t].nickname, name, sizeof(name));
+            UiText_Draw(UI_FACE_VT323, UI_DIALOG_PX, px + 16, py + 40, name, TH->gold);
+            UiText_Draw(UI_FACE_PS2P, 16, px + 16, py + 98, GetBattlerSide(t) == B_SIDE_PLAYER ? (t == b ? "PROPIO" : "ALIADO") : "RIVAL", UI_COL_TITLE);
+        }
+#else
         UiText_Draw(UI_FACE_PS2P, 16, px + 16, py + 14, "TARGET", UI_COL_ON_SOFT);
         const u8 t = gMultiUsePlayerCursor;
         if (t < gBattlersCount)
@@ -414,6 +434,7 @@ static void Moves(u8 b, int st, bool tap, int32_t tx, int32_t ty)
             UiText_Draw(UI_FACE_VT323, UI_DIALOG_PX, px + 16, py + 40, name, TH->gold);
             UiText_Draw(UI_FACE_PS2P, 16, px + 16, py + 98, GetBattlerSide(t) == B_SIDE_PLAYER ? (t == b ? "SELF" : "ALLY") : "FOE", UI_COL_TITLE);
         }
+#endif
         return;
     }
     if (move == MOVE_NONE)
@@ -425,10 +446,17 @@ static void Moves(u8 b, int st, bool tap, int32_t tx, int32_t ty)
     const uint32_t ppc = pp == 0 ? UI_RGBA(240, 122, 110, 255) : pp * 4 <= maxPp ? UI_RGBA(245, 158, 43, 255)
                        : pp * 2 <= maxPp ? UI_RGBA(245, 209, 98, 255) : UI_COL_ON_FRAME;
     UiText_Draw(UI_FACE_VT323, UI_DIALOG_PX, px + 312 - 16 - UiText_Width(UI_FACE_VT323, UI_DIALOG_PX, buf), py + 4, buf, ppc);
+#if GAME_LANGUAGE == LANGUAGE_SPANISH
+    UiText_Draw(UI_FACE_PS2P, 16, px + 16, py + 66, "TIPO", UI_COL_ON_SOFT);
+    UiDraw_Sprite((uint16_t)(UI_SPR_TYPE_FIRST + gBattleMoves[move].type), px + 312 - 16 - 64, py + 58, 2);
+    if (st == ST_REORDER)
+        UiText_Draw(UI_FACE_PS2P, 16, px + 16, py + 100, "¿MOVER AQUÍ?", UI_COL_TITLE);
+#else
     UiText_Draw(UI_FACE_PS2P, 16, px + 16, py + 66, "TYPE", UI_COL_ON_SOFT);
     UiDraw_Sprite((uint16_t)(UI_SPR_TYPE_FIRST + gBattleMoves[move].type), px + 312 - 16 - 64, py + 58, 2);
     if (st == ST_REORDER)
         UiText_Draw(UI_FACE_PS2P, 16, px + 16, py + 100, "MOVE WHERE?", UI_COL_TITLE);
+#endif
 }
 
 static void Message(bool tap, int32_t ty)
@@ -456,7 +484,11 @@ static void YesNo(bool tap, int32_t tx, int32_t ty)
     const int32_t w = 180, x = UI_SCREEN_W - 16 - w, y = BOX_Y - 12 - 100;
     const int cursor = gBattleCommunication[CURSOR_POSITION] ? 1 : 0;
     UiW_DialogBox(x, y, w, 100);
+#if GAME_LANGUAGE == LANGUAGE_SPANISH
+    static const char *const opt[2] = { "SÍ", "NO" };
+#else
     static const char *const opt[2] = { "YES", "NO" };
+#endif
     for (int32_t i = 0; i < 2; i++)
     {
         UiW_Row(x + 8, y + 8 + i * 42, w - 16, 42, cursor == i, i);
@@ -473,14 +505,22 @@ static void YesNo(bool tap, int32_t tx, int32_t ty)
 // the new values
 static void LevelUp(int32_t platesTop)
 {
+#if GAME_LANGUAGE == LANGUAGE_SPANISH
+    static const char *const kNames[NUM_STATS] = { "PS", "ATAQ.", "DEF.", "VEL.", "AT.ES", "DF.ES" };
+#else
     static const char *const kNames[NUM_STATS] = { "HP", "ATK", "DEF", "SPE", "SP.A", "SP.D" };
+#endif
     static const u8 kOrder[NUM_STATS] = { STAT_HP, STAT_ATK, STAT_DEF, STAT_SPATK, STAT_SPDEF, STAT_SPEED };
     u16 curr[NUM_STATS];
     GetMonLevelUpWindowStats(&gPlayerParty[gBattleStruct->expGetterMonId], curr);
     const u16 *before = gBattleResources->beforeLvlUp->stats;
     const int32_t w = 300, h = 140, x = UI_SCREEN_W - 16 - w, y = platesTop - 14 - h;
     UiW_ThemeBox(x, y, w, h, 3, TH->darkEdge, TH->darkTop, TH->darkBot, TH->darkHi, TH->darkBot, 4, false, TH->plateRing);
+#if GAME_LANGUAGE == LANGUAGE_SPANISH
+    UiText_Draw(UI_FACE_PS2P, 16, x + 14, y + 12, gUiLevelUpPage == 2 ? "NUEVAS ESTAD." : "¡SUBE DE NIVEL!", UI_COL_TITLE);
+#else
     UiText_Draw(UI_FACE_PS2P, 16, x + 14, y + 12, gUiLevelUpPage == 2 ? "NEW STATS" : "LEVEL UP!", UI_COL_TITLE);
+#endif
     char buf[12];
     for (int32_t k = 0; k < NUM_STATS; k++)
     {

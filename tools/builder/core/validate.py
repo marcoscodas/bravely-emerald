@@ -5,7 +5,7 @@ import re
 import shutil
 import socket
 
-from .constants import ROM_SIZE, ROM_TITLE, EMERALD_US_SHA1
+from .constants import ROM_SIZE, ROM_TITLE, EMERALD_US_SHA1, EMERALD_ES_SHA1
 
 
 # ---------------------------------------------------------------------------------------------
@@ -119,9 +119,15 @@ def validate_rom(path):
         return {"ok": False, "message": "The ROM header checksum is wrong: the dump is modified or damaged."}
     sha = h.hexdigest()
     if sha == EMERALD_US_SHA1:
-        return {"ok": True, "code": code.decode(), "message": "Pokemon Emerald (%s), USA/Europe 1.0: verified (SHA-1 matches)." % code.decode(),
+        return {"ok": True, "code": code.decode(), "lang": "en",
+                "message": "Pokemon Emerald (%s), USA/Europe 1.0: verified (SHA-1 matches)." % code.decode(),
                 "sha1_match": True}
-    return {"ok": True, "code": code.decode(), "message": "Pokemon Emerald (%s): header verified. Another language or revision "
+    if sha == EMERALD_ES_SHA1:
+        return {"ok": True, "code": code.decode(), "lang": "es",
+                "message": "Pokemon Emerald (%s), Spain 1.0: verified (SHA-1 matches; Spanish build supported)." % code.decode(),
+                "sha1_match": True}
+    return {"ok": True, "code": code.decode(), "lang": "en",
+            "message": "Pokemon Emerald (%s): header verified. Another language or revision "
             "than USA/Europe 1.0; any language works." % code.decode(), "sha1_match": False}
 
 

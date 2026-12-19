@@ -279,7 +279,11 @@ static const struct MatchCallRival sMayMatchCallHeader =
     .type = MC_TYPE_RIVAL,
     .playerGender = MALE,
     .flag = FLAG_ENABLE_RIVAL_MATCH_CALL,
+#if GAME_LANGUAGE == LANGUAGE_SPANISH
+    .desc = gText_MayMatchCallDesc,
+#else
     .desc = gText_MayBrendanMatchCallDesc,
+#endif
     .name = gText_ExpandedPlaceholder_May,
     .textData = sMayTextScripts
 };

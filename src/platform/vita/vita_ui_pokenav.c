@@ -258,14 +258,20 @@ static int32_t GatherMonRibbons(struct Pokemon *mon, NavRibbonItem outItems[32])
     if (GetMonData(mon, MON_DATA_IS_EGG) != 0)
         return 0;
 
-    static const char *const sContestRanks[4] = { "NORMAL", "SUPER", "HYPER", "MASTER" };
-    static const char *const sContestCats[5] = { "COOL", "BEAUTY", "CUTE", "SMART", "TOUGH" };
+    static const char *const sContestRanks[4] = {
+        VITA_L10N("NORMAL", "NORMAL"), VITA_L10N("SUPER", "SÚPER"),
+        VITA_L10N("HYPER", "ALTO"), VITA_L10N("MASTER", "EXPERTO")
+    };
+    static const char *const sContestCats[5] = {
+        VITA_L10N("COOL", "CARISMA"), VITA_L10N("BEAUTY", "BELLEZA"),
+        VITA_L10N("CUTE", "DULZURA"), VITA_L10N("SMART", "INGENIO"), VITA_L10N("TOUGH", "DUREZA")
+    };
     static char sRibbonNames[32][32];
 
     if (GetMonData(mon, MON_DATA_CHAMPION_RIBBON) && n < 32)
     {
         outItems[n].ribbonId = CHAMPION_RIBBON;
-        outItems[n].name = "CHAMPION RIBBON";
+        outItems[n].name = VITA_L10N("CHAMPION RIBBON", "CINTA CAMPEÓN");
         n++;
     }
 
@@ -293,25 +299,25 @@ static int32_t GatherMonRibbons(struct Pokemon *mon, NavRibbonItem outItems[32])
     if (GetMonData(mon, MON_DATA_WINNING_RIBBON) && n < 32)
     {
         outItems[n].ribbonId = WINNING_RIBBON;
-        outItems[n].name = "WINNING LV.50";
+        outItems[n].name = VITA_L10N("WINNING LV.50", "VICTORIA NV.50");
         n++;
     }
     if (GetMonData(mon, MON_DATA_VICTORY_RIBBON) && n < 32)
     {
         outItems[n].ribbonId = VICTORY_RIBBON;
-        outItems[n].name = "VICTORY OPEN";
+        outItems[n].name = VITA_L10N("VICTORY OPEN", "VICTORIA LIBRE");
         n++;
     }
     if (GetMonData(mon, MON_DATA_ARTIST_RIBBON) && n < 32)
     {
         outItems[n].ribbonId = ARTIST_RIBBON;
-        outItems[n].name = "ARTIST MUSEUM";
+        outItems[n].name = VITA_L10N("ARTIST MUSEUM", "CINTA ARTISTA");
         n++;
     }
     if (GetMonData(mon, MON_DATA_EFFORT_RIBBON) && n < 32)
     {
         outItems[n].ribbonId = EFFORT_RIBBON;
-        outItems[n].name = "HARD WORKER";
+        outItems[n].name = VITA_L10N("HARD WORKER", "CINTA ESFUERZO");
         n++;
     }
     return n;
@@ -561,7 +567,10 @@ static void RenderConditionRadar(uint16_t *dst, const size_t pitch, struct Pokem
         (uint8_t)GetMonData(mon, MON_DATA_SMART),
         (uint8_t)GetMonData(mon, MON_DATA_TOUGH)
     };
-    static const char *const sAxisNames[5] = { "COOL", "BEAUTY", "CUTE", "SMART", "TOUGH" };
+    static const char *const sAxisNames[5] = {
+        VITA_L10N("COOL", "CAR."), VITA_L10N("BEAUTY", "BELL."),
+        VITA_L10N("CUTE", "DULZ."), VITA_L10N("SMART", "ING."), VITA_L10N("TOUGH", "DUR.")
+    };
     const uint16_t sAxisColors[5] = {
         UI_INK_RED,
         UI_INK_BLUE,
@@ -628,7 +637,7 @@ static void RenderConditionRadar(uint16_t *dst, const size_t pitch, struct Pokem
 
     // 5. Barra de Sheen con numeracion clara y porcentaje
     const uint8_t sheen = (uint8_t)GetMonData(mon, MON_DATA_SHEEN);
-    VitaUiArt_DrawStrAscii(dst, pitch, clip, VITA_FONT_SMALL_NARROW, "SHEEN", 126, 176, UI_INK_MUTED, VITA_UI_NO_SHADOW);
+    VitaUiArt_DrawStrAscii(dst, pitch, clip, VITA_FONT_SMALL_NARROW, VITA_L10N("SHEEN", "BRILLO"), 126, 176, UI_INK_MUTED, VITA_UI_NO_SHADOW);
     VitaUiArt_FillRect(dst, pitch, clip, 168, 179, 88, 6, UI_BORDER_SOFT);
     const int32_t sw = (88 * (int32_t)sheen) / 255;
     if (sw > 0)
@@ -720,7 +729,9 @@ void VitaUiPokenav_Render(uint16_t *dst, const size_t pitch, const uint8_t blink
     (void)animTick;
     const VitaUiClip *const clip = VitaUi_FullClip();
 
-    static const char *const sNavTabs[PNAV_TAB_COUNT] = { "CONDITION", "MATCH CALL", "RIBBONS" };
+    static const char *const sNavTabs[PNAV_TAB_COUNT] = {
+        VITA_L10N("CONDITION", "PERFIL"), VITA_L10N("MATCH CALL", "LLAMADAS"), VITA_L10N("RIBBONS", "CINTAS")
+    };
     for (uint8_t t = 0; t < PNAV_TAB_COUNT; t++)
     {
         const bool sel = (sNavTab == t);
@@ -754,7 +765,7 @@ void VitaUiPokenav_Render(uint16_t *dst, const size_t pitch, const uint8_t blink
         if (isEgg)
         {
             VitaUiArt_DrawMonIcon(dst, pitch, clip, SPECIES_EGG, 0, 27, 74, 2);
-            VitaUiArt_DrawStrAsciiCenter(dst, pitch, clip, VITA_FONT_SMALL, "EGG HAS NO\nCONTEST STATS", 215, 112, UI_INK_MUTED, VITA_UI_NO_SHADOW);
+            VitaUiArt_DrawStrAsciiCenter(dst, pitch, clip, VITA_FONT_SMALL, VITA_L10N("EGG HAS NO\nCONTEST STATS", "UN HUEVO NO TIENE\nDATOS DE CONCURSO"), 215, 112, UI_INK_MUTED, VITA_UI_NO_SHADOW);
             return;
         }
 
@@ -801,7 +812,7 @@ void VitaUiPokenav_Render(uint16_t *dst, const size_t pitch, const uint8_t blink
         VitaUiPlate_Draw(dst, pitch, clip, 6, 43, 308, 163, 4, kPlateCream, VITA_PLATE_NORMAL, blinkPhase, 0);
         if (!FlagGet(FLAG_HAS_MATCH_CALL))
         {
-            VitaUiArt_DrawStrAsciiCenter(dst, pitch, clip, VITA_FONT_SMALL, "MATCH CALL NOT YET INSTALLED", 160, 114, UI_INK_MUTED, VITA_UI_NO_SHADOW);
+            VitaUiArt_DrawStrAsciiCenter(dst, pitch, clip, VITA_FONT_SMALL, VITA_L10N("MATCH CALL NOT YET INSTALLED", "LLAMADAS AÚN NO INSTALADO"), 160, 114, UI_INK_MUTED, VITA_UI_NO_SHADOW);
             return;
         }
 
@@ -855,13 +866,13 @@ void VitaUiPokenav_Render(uint16_t *dst, const size_t pitch, const uint8_t blink
         if (sCallDialogOpen)
         {
             VitaUiPlate_Draw(dst, pitch, clip, 18, 54, 284, 136, 4, kPlatePopup, VITA_PLATE_FOCUS, blinkPhase, 16);
-            VitaUiArt_DrawStrAscii(dst, pitch, clip, VITA_FONT_SMALL, "POKENAV CALL", 28, 58, UI_INK_MINT, VITA_UI_NO_SHADOW);
+            VitaUiArt_DrawStrAscii(dst, pitch, clip, VITA_FONT_SMALL, VITA_L10N("POKENAV CALL", "LLAMADA POKÉNAV"), 28, 58, UI_INK_MINT, VITA_UI_NO_SHADOW);
             VitaUiArt_DrawStrGba(dst, pitch, clip, VITA_FONT_SMALL, sCallerNameBuf, 110, 58, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
             VitaUiArt_FillRect(dst, pitch, clip, 28, 74, 264, 1, UI_BORDER_SOFT);
 
             DrawWordWrappedCallText(dst, pitch, clip, sCallTextBuf, 28, 80, 264);
 
-            VitaUiArt_DrawStrAsciiCenter(dst, pitch, clip, VITA_FONT_SMALL_NARROW, "[A / TOUCH: HANG UP]", 160, 172, UI_INK_MUTED, VITA_UI_NO_SHADOW);
+            VitaUiArt_DrawStrAsciiCenter(dst, pitch, clip, VITA_FONT_SMALL_NARROW, VITA_L10N("[A / TOUCH: HANG UP]", "[A / TOCAR: COLGAR]"), 160, 172, UI_INK_MUTED, VITA_UI_NO_SHADOW);
         }
         return;
     }
@@ -887,7 +898,7 @@ void VitaUiPokenav_Render(uint16_t *dst, const size_t pitch, const uint8_t blink
     NavRibbonItem rItems[32];
     const int32_t ribCnt = GatherMonRibbons(mon, rItems);
     char cntStr[24];
-    snprintf(cntStr, sizeof(cntStr), "RIBBONS: %d", (int32_t)ribCnt);
+    snprintf(cntStr, sizeof(cntStr), VITA_L10N("RIBBONS: %d", "CINTAS: %d"), (int32_t)ribCnt);
     VitaUiArt_DrawStrAsciiCenter(dst, pitch, clip, VITA_FONT_SMALL, cntStr, 59, 146, UI_INK_DARK, VITA_UI_NO_SHADOW);
 
     // Selector de Pokemon tactil en ribbons
@@ -903,7 +914,7 @@ void VitaUiPokenav_Render(uint16_t *dst, const size_t pitch, const uint8_t blink
 
     if (ribCnt == 0)
     {
-        VitaUiArt_DrawStrAsciiCenter(dst, pitch, clip, VITA_FONT_SMALL, "NO RIBBONS EARNED YET", 215, 114, UI_INK_MUTED, VITA_UI_NO_SHADOW);
+        VitaUiArt_DrawStrAsciiCenter(dst, pitch, clip, VITA_FONT_SMALL, VITA_L10N("NO RIBBONS EARNED YET", "SIN CINTAS TODAVÍA"), 215, 114, UI_INK_MUTED, VITA_UI_NO_SHADOW);
     }
     else
     {

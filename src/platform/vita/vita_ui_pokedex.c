@@ -541,11 +541,11 @@ static void RenderLeftDexShell(uint16_t *dst, const size_t pitch, const uint8_t 
     if (sDetailOpen)
     {
         VitaUiPlate_Draw(dst, pitch, clip, 12, 182, 106, 18, 3, kPlateSageDark, VITA_PLATE_NORMAL, blinkPhase, 0);
-        VitaUiArt_DrawStrAsciiCenter(dst, pitch, clip, VITA_FONT_SMALL, "B: BACK TO LIST", 65, 185, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
+        VitaUiArt_DrawStrAsciiCenter(dst, pitch, clip, VITA_FONT_SMALL, VITA_L10N("B: BACK TO LIST", "B: VOLVER"), 65, 185, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
     }
     else if (sel->seen)
     {
-        VitaUiArt_DrawStrAsciiCenter(dst, pitch, clip, VITA_FONT_SMALL_NARROW, "A: INSPECT ENTRY", 65, 186, UI_INK_MINT, VITA_UI_NO_SHADOW);
+        VitaUiArt_DrawStrAsciiCenter(dst, pitch, clip, VITA_FONT_SMALL_NARROW, VITA_L10N("A: INSPECT ENTRY", "A: VER FICHA"), 65, 186, UI_INK_MINT, VITA_UI_NO_SHADOW);
     }
 }
 
@@ -629,7 +629,10 @@ static void DrawDexDescription(
 static void RenderDexDetailRight(uint16_t *dst, const size_t pitch, const uint8_t blinkPhase, const uint32_t animTick)
 {
     const VitaUiClip *const clip = VitaUi_FullClip();
-    static const char *const sTabs[DEX_TAB_COUNT] = { "INFO", "AREA", "CRY", "SIZE" };
+    static const char *const sTabs[DEX_TAB_COUNT] = {
+        VITA_L10N("INFO", "INFO"), VITA_L10N("AREA", "ÁREA"),
+        VITA_L10N("CRY", "GRITO"), VITA_L10N("SIZE", "TALLA")
+    };
     for (uint8_t t = 0; t < DEX_TAB_COUNT; t++)
     {
         const bool sel = (sDetailTab == t);
@@ -656,19 +659,19 @@ static void RenderDexDetailRight(uint16_t *dst, const size_t pitch, const uint8_
         char catAsc[24];
         VitaUiArt_GbaToAscii(pe->categoryName, catAsc, sizeof(catAsc));
         char catLine[36];
-        snprintf(catLine, sizeof(catLine), "%s POKEMON", catAsc);
+        snprintf(catLine, sizeof(catLine), VITA_L10N("%s POKEMON", "POKÉMON %s"), catAsc);
         VitaUiArt_DrawStrAscii(dst, pitch, clip, VITA_FONT_SMALL, catLine, 136, 49, UI_INK_BLUE, VITA_UI_NO_SHADOW);
 
         char hwBuf[48];
         if (row->caught)
         {
-            snprintf(hwBuf, sizeof(hwBuf), "HT: %u.%u m   WT: %u.%u kg",
+            snprintf(hwBuf, sizeof(hwBuf), VITA_L10N("HT: %u.%u m   WT: %u.%u kg", "ALT.: %u.%u m  PESO: %u.%u kg"),
                      pe->height / 10U, pe->height % 10U,
                      pe->weight / 10U, pe->weight % 10U);
         }
         else
         {
-            snprintf(hwBuf, sizeof(hwBuf), "HT: ?.? m     WT: ?.? kg");
+            snprintf(hwBuf, sizeof(hwBuf), "%s", VITA_L10N("HT: ?.? m     WT: ?.? kg", "ALT.: ?.? m   PESO: ?.? kg"));
         }
         VitaUiArt_DrawStrAscii(dst, pitch, clip, VITA_FONT_SMALL, hwBuf, 136, 65, UI_INK_DARK, VITA_UI_NO_SHADOW);
         VitaUiArt_FillRect(dst, pitch, clip, 136, 81, 170, 1, UI_BORDER_SOFT);
@@ -679,7 +682,9 @@ static void RenderDexDetailRight(uint16_t *dst, const size_t pitch, const uint8_
         }
         else
         {
-            VitaUiArt_DrawStrAscii(dst, pitch, clip, VITA_FONT_SMALL, "CATCH THIS POKEMON TO\nRECORD FULL DATA.", 136, 98, UI_INK_MUTED, VITA_UI_NO_SHADOW);
+            VitaUiArt_DrawStrAscii(dst, pitch, clip, VITA_FONT_SMALL,
+                                   VITA_L10N("CATCH THIS POKEMON TO\nRECORD FULL DATA.", "ATRAPA ESTE POKÉMON PARA\nVER TODOS SUS DATOS."),
+                                   136, 98, UI_INK_MUTED, VITA_UI_NO_SHADOW);
         }
     }
     else if (sDetailTab == DEX_TAB_AREA)
@@ -706,7 +711,8 @@ static void RenderDexDetailRight(uint16_t *dst, const size_t pitch, const uint8_
         }
         VitaUiArt_DrawStrAsciiCenter(
             dst, pitch, clip, VITA_FONT_SMALL,
-            matches > 0 ? "WILD HABITAT HIGHLIGHTED" : "AREA UNKNOWN IN HOENN",
+            matches > 0 ? VITA_L10N("WILD HABITAT HIGHLIGHTED", "HÁBITAT RESALTADO")
+                        : VITA_L10N("AREA UNKNOWN IN HOENN", "ZONA DESCONOCIDA"),
             221, 154, matches > 0 ? UI_INK_RED : UI_INK_MUTED, VITA_UI_NO_SHADOW);
     }
     else if (sDetailTab == DEX_TAB_CRY)
@@ -723,7 +729,7 @@ static void RenderDexDetailRight(uint16_t *dst, const size_t pitch, const uint8_
             const int32_t bx = 145 + i * 4;
             VitaUiArt_FillRect(dst, pitch, clip, bx, 94 - amp / 2, 2, amp, UI_INK_MINT);
         }
-        VitaUiArt_DrawStrAsciiCenter(dst, pitch, clip, VITA_FONT_SMALL, "PRESS A TO PLAY CRY", 221, 152, UI_INK_DARK, VITA_UI_NO_SHADOW);
+        VitaUiArt_DrawStrAsciiCenter(dst, pitch, clip, VITA_FONT_SMALL, VITA_L10N("PRESS A TO PLAY CRY", "PULSA A PARA OÍR GRITO"), 221, 152, UI_INK_DARK, VITA_UI_NO_SHADOW);
     }
     else if (sDetailTab == DEX_TAB_SIZE)
     {
@@ -744,7 +750,7 @@ static void RenderDexDetailRight(uint16_t *dst, const size_t pitch, const uint8_
             VitaUiArt_DrawMonFrontPic(dst, pitch, clip, row->species, false, 160 + (64 - monPx) / 2, floorY - monPx, monPx, true);
 
         char cmpLine[40];
-        snprintf(cmpLine, sizeof(cmpLine), "POKEMON: %u.%um   TRAINER: 1.5m", pe->height / 10U, pe->height % 10U);
+        snprintf(cmpLine, sizeof(cmpLine), VITA_L10N("POKEMON: %u.%um   TRAINER: 1.5m", "POKÉMON: %u.%um  ENTREN.: 1.5m"), pe->height / 10U, pe->height % 10U);
         VitaUiArt_DrawStrAsciiCenter(dst, pitch, clip, VITA_FONT_SMALL_NARROW, cmpLine, 221, 160, UI_INK_DARK, VITA_UI_NO_SHADOW);
     }
 }
@@ -768,11 +774,12 @@ void VitaUiPokedex_Render(uint16_t *dst, const size_t pitch, const uint8_t blink
         natAvail ? VITA_PLATE_NORMAL : VITA_PLATE_DISABLED, blinkPhase, 0);
     VitaUiArt_DrawStrAsciiInPlate(
         dst, pitch, clip, VITA_FONT_SMALL_NARROW,
-        sNationalMode ? "NATIONAL (SEL)" : (natAvail ? "HOENN (SEL)" : "HOENN DEX"),
+        sNationalMode ? VITA_L10N("NATIONAL (SEL)", "NACIONAL (SEL)")
+                      : (natAvail ? "HOENN (SEL)" : VITA_L10N("HOENN DEX", "DEX HOENN")),
         128, 26, 92, 15, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
 
     VitaUiPlate_Draw(dst, pitch, clip, 224, 26, 90, 15, 2, kPlateSageDark, VITA_PLATE_NORMAL, blinkPhase, 0);
-    VitaUiArt_DrawStrAsciiInPlate(dst, pitch, clip, VITA_FONT_SMALL_NARROW, "SEARCH (TRI)", 224, 26, 90, 15, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
+    VitaUiArt_DrawStrAsciiInPlate(dst, pitch, clip, VITA_FONT_SMALL_NARROW, VITA_L10N("SEARCH (TRI)", "BUSCAR (TRI)"), 224, 26, 90, 15, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
 
     VitaUiPlate_Draw(dst, pitch, clip, 128, 43, 186, 163, 4, kPlateCream, VITA_PLATE_NORMAL, blinkPhase, 0);
 
@@ -810,21 +817,26 @@ void VitaUiPokedex_Render(uint16_t *dst, const size_t pitch, const uint8_t blink
     if (sSearchOpen)
     {
         VitaUiPlate_Draw(dst, pitch, clip, 134, 56, 174, 128, 4, kPlatePopup, VITA_PLATE_FOCUS, blinkPhase, 16);
-        VitaUiArt_DrawStrAsciiCenter(dst, pitch, clip, VITA_FONT_SMALL, "POKEDEX FILTER & SORT", 221, 58, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
+        VitaUiArt_DrawStrAsciiCenter(dst, pitch, clip, VITA_FONT_SMALL, VITA_L10N("POKEDEX FILTER & SORT", "FILTRAR Y ORDENAR"), 221, 58, UI_INK_LIGHT, VITA_UI_NO_SHADOW);
 
         char l0[32], l1[32], l2[32];
         if (sFilterLetter == 0)
-            snprintf(l0, sizeof(l0), "NAME: ANY");
+            snprintf(l0, sizeof(l0), "%s", VITA_L10N("NAME: ANY", "NOMBRE: TODOS"));
         else
-            snprintf(l0, sizeof(l0), "NAME: %c...", (char)('A' + sFilterLetter - 1));
+            snprintf(l0, sizeof(l0), VITA_L10N("NAME: %c...", "NOMBRE: %c..."), (char)('A' + sFilterLetter - 1));
 
         static const char *const sOrders[DEX_SORT_COUNT] = {
-            "NUMBER", "A TO Z", "HEAVIEST", "LIGHTEST", "TALLEST", "SMALLEST"
+            VITA_L10N("NUMBER", "NÚMERO"),
+            VITA_L10N("A TO Z", "A - Z"),
+            VITA_L10N("HEAVIEST", "MÁS PESO"),
+            VITA_L10N("LIGHTEST", "MENOS PESO"),
+            VITA_L10N("TALLEST", "MÁS ALTO"),
+            VITA_L10N("SMALLEST", "MÁS BAJO")
         };
-        snprintf(l1, sizeof(l1), "TYPE: %s", (sFilterType1 == 0) ? "ANY" : "");
-        snprintf(l2, sizeof(l2), "ORDER: %s", sOrders[sFilterOrder]);
+        snprintf(l1, sizeof(l1), VITA_L10N("TYPE: %s", "TIPO: %s"), (sFilterType1 == 0) ? VITA_L10N("ANY", "TODOS") : "");
+        snprintf(l2, sizeof(l2), VITA_L10N("ORDER: %s", "ORDEN: %s"), sOrders[sFilterOrder]);
 
-        const char *rows[4] = { l0, l1, l2, "RESET ALL FILTERS" };
+        const char *rows[4] = { l0, l1, l2, VITA_L10N("RESET ALL FILTERS", "BORRAR FILTROS") };
         for (uint8_t f = 0; f < 4; f++)
         {
             const int32_t fy = 80 + (int32_t)f * 24;
