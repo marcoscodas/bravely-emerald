@@ -123,3 +123,36 @@ test('Edit Layout moves a control, keeps it after a reload, and Restore Defaults
     await page.locator('#settings-done').click();
     await expect(page.locator('#touch')).toBeHidden();
 });
+
+test('in landscape, with or without the address bar, no control covers another and Fast Forward sits in the middle', async ({ page }) => {
+    for (const height of [340, 412]) {
+        await page.setViewportSize({ width: 915, height });
+        await page.waitForTimeout(300);
+        const boxes = await page.evaluate(() => [...document.querySelectorAll('.touch-control, #toolbar')]
+            .filter((e) => e.offsetParent)
+            .map((e) => { const r = e.getBoundingClientRect(); return { id: e.dataset.control ?? e.id, r: [r.left, r.top, r.right, r.bottom] }; }));
+        const overlaps = [];
+        for (let i = 0; i < boxes.length; i++) {
+            for (let j = i + 1; j < boxes.length; j++) {
+                const [a, b] = [boxes[i].r, boxes[j].r];
+                if (a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3]) overlaps.push(`${boxes[i].id}/${boxes[j].id}`);
+            }
+        }
+        expect(overlaps, `at 915x${height}`).toEqual([]);
+        const [x] = await centre(page, 'FAST');
+        expect(Math.abs(x - 915 / 2)).toBeLessThan(2);
+    }
+});
+
+test('a finger held on the game opens no context menu, and a touch between the controls reaches the game', async ({ page }) => {
+    await page.setViewportSize({ width: 915, height: 412 });
+    const canvas = await page.locator('#canvas').boundingBox();
+    const [x, y] = [canvas.x + canvas.width / 2, canvas.y + canvas.height / 3];
+    expect(await page.evaluate(([x, y]) => document.elementFromPoint(x, y)?.id, [x, y])).toBe('canvas');
+    const prevented = await page.evaluate(([x, y]) => {
+        const event = new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: x, clientY: y });
+        document.querySelector('#canvas').dispatchEvent(event);
+        return event.defaultPrevented;
+    }, [x, y]);
+    expect(prevented).toBe(true);
+});

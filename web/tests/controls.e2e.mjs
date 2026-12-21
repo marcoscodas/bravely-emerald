@@ -89,6 +89,30 @@ test('swaps a key already in use, and Cancel drops the change', async ({ page })
     await expect(page.locator('#device-note')).toContainText('Connect a controller');
 });
 
+test('plays the Fast Forward music while the game runs faster, and fades it out after', async ({ page }) => {
+    await page.addInitScript(() => {
+        // Counts the music's notes and follows its context; the browser is muted (--mute-audio).
+        globalThis.music = { notes: 0, context: null };
+        const make = AudioContext.prototype.createOscillator;
+        AudioContext.prototype.createOscillator = function () {
+            globalThis.music.notes++;
+            globalThis.music.context = this;
+            return make.call(this);
+        };
+    });
+    await page.goto('/');
+    await page.locator('#rom-input').setInputFiles(romFile);
+    await expect(page.locator('#status')).toHaveAttribute('data-state', 'playing');
+    await page.waitForFunction(() => globalThis.engineCalls);
+    expect(await page.evaluate(() => globalThis.music.notes)).toBe(0);
+
+    await page.keyboard.down('Space');
+    await expect.poll(() => page.evaluate(() => globalThis.music.notes)).toBeGreaterThan(0);
+    await expect.poll(() => page.evaluate(() => globalThis.music.context?.state)).toBe('running');
+    await page.keyboard.up('Space');
+    await expect.poll(() => page.evaluate(() => globalThis.music.context.state)).toBe('suspended');
+});
+
 test('runs faster while Fast Forward is held, at the speeds chosen in Settings, and keeps them', async ({ page }) => {
     await page.goto('/');
     await page.locator('#rom-input').setInputFiles(romFile);

@@ -8,7 +8,8 @@ const PORT = Number(process.env.WEB_TEST_PORT ?? 8765);
 export default defineConfig({
     testDir: 'tests',
     testMatch: '*.e2e.mjs',
-    use: { baseURL: `http://127.0.0.1:${PORT}`, headless: true },
+    // --mute-audio: tests never play sound through the speakers.
+    use: { baseURL: `http://127.0.0.1:${PORT}`, headless: true, launchOptions: { args: ['--mute-audio'] } },
     webServer: { command: `node tests/serve.mjs ${PORT}`, url: `http://127.0.0.1:${PORT}/`, reuseExistingServer: false },
     projects: [{ name: 'chromium', use: { browserName: 'chromium' } }],
 });

@@ -121,8 +121,9 @@ the saved games and Quick Save; Cancel drops the changes and Done keeps them in 
 game pauses while the sheet is open or the tab is hidden.
 
 - **Speed.** Game Speed (0.5x to 3x) applies all the time; Fast Forward runs the game at its own
-  speed (1.5x to 8x, 3x by default) while its key or button is held. The game is silent at any speed
-  but 1x. The engine runs frames back to back when they are due and shows the latest one per display
+  speed (1.5x to 8x, 3x by default) while its key or button is held. The game's own sound stops at
+  any speed but 1x (its music follows its frames); instead the page plays a short original piece,
+  synthesized with Web Audio in `web/src/fast_music.js`, that fades in and out with the speed. The engine runs frames back to back when they are due and shows the latest one per display
   refresh (`WebPlatform_SetSpeed`); a phone four times slower than a laptop still reaches about 9x.
 - **Keyboard and controller.** Maps the ten GBA buttons and Fast Forward. A key already in use swaps
   places, so no key drives two buttons. Default keys: arrows, Z = A, X = B, Return = Start,
@@ -133,7 +134,15 @@ game pauses while the sheet is open or the tab is hidden.
   Layout lets the player drag them and set their size, with one layout for portrait and one for
   landscape. The behaviour follows EmulatorJS (mobile check, D-pad dead centre and 35 to 55 degree
   diagonals, 3x fast forward) and gbajs3 (dragging in an edit mode, a layout per orientation),
-  re-implemented rather than copied.
+  re-implemented rather than copied. In landscape Fast Forward sits at the bottom centre, in reach of
+  either thumb, and the toolbar at the top centre. A touch between the controls reaches the game, so
+  its menus take taps as they take mouse clicks; a held finger opens no context menu (on Android
+  that would vibrate). On a phone the first touch on the game enters full screen, which hides the
+  browser's address bar.
+- **Sound.** The browser plays the game's audio queue from the main thread, the same one that runs
+  and draws the game, so a slow frame on a phone could run it dry and click. The queue keeps a
+  cushion of about five frames, taken in 2048-sample blocks, and at 1x the frame clock leans up to
+  1% faster or slower to hold it, as the native builds do (`src/platform/web/web_audio.c`).
 - **Saved games.** Lists the game's save files with their dates (three slots in the HD-2D build, one
   in the 2D build), downloads one as a `.sav`, and imports a `.sav` from another emulator: the file
   must be 128 KB with a signed save sector, the page asks before it replaces a slot, writes it through

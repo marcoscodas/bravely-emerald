@@ -35,13 +35,12 @@
 #include "platform/dma.h"
 #include "platform/framedraw.h"
 #include "web_state.h"
+#include "web_audio.h"
 
 #define WEB_SCALE 3
 #define WEB_AUDIO_RATE 48000
-#define WEB_AUDIO_SAMPLES 1024
 #define WEB_FRAME_MS (1000.0 / 60.0)
 #define WEB_MAX_LATE_MS 100.0
-#define WEB_AUDIO_MAX_QUEUED_FRAMES 6
 #define WEB_SAVE_PATH "/userdata/pokeemerald.sav"
 #define WEB_SETTINGS_PATH "/userdata/platform_settings.bin"
 #define WEB_VOLUME_STEPS 10.0f
@@ -165,10 +164,6 @@ void Platform_QueueAudio(float *audioBuffer, u32 bufferSizeBytes)
 {
     if (sAudioDevice == 0 || audioBuffer == NULL || bufferSizeBytes == 0 || sSpeed != 1.0)
         return; // sped up or slowed down, the music would only stutter
-    const uint32_t frameBytes = (WEB_AUDIO_RATE / 60) * 2 * sizeof(float);
-    if (SDL_GetQueuedAudioSize(sAudioDevice) > WEB_AUDIO_MAX_QUEUED_FRAMES * frameBytes)
-        return; // behind after a hitch: drop the newest frame rather than click
-
     static float sOut[WEB_MAX_AUDIO_FLOATS];
     static float sPrevIn[2], sPrevOut[2];
     uint32_t floatCount = bufferSizeBytes / sizeof(float);
@@ -185,7 +180,7 @@ void Platform_QueueAudio(float *audioBuffer, u32 bufferSizeBytes)
         sPrevOut[ch] = out;
         sOut[i] = out;
     }
-    SDL_QueueAudio(sAudioDevice, sOut, floatCount * sizeof(float));
+    WebAudio_Queue(sAudioDevice, sOut, floatCount);
 }
 
 static void OpenAudio(void)
@@ -195,7 +190,7 @@ static void OpenAudio(void)
     want.freq = WEB_AUDIO_RATE;
     want.format = AUDIO_F32;
     want.channels = 2;
-    want.samples = WEB_AUDIO_SAMPLES;
+    want.samples = WEB_AUDIO_BLOCK_SAMPLES;
     cgb_audio_init(want.freq);
     sAudioDevice = SDL_OpenAudioDevice(NULL, 0, &want, NULL, 0);
     if (sAudioDevice != 0)
@@ -283,7 +278,8 @@ static void WaitForNextFrame(void)
     const double now = emscripten_get_now();
     if (sNextFrameMs == 0 || now - sNextFrameMs > WEB_MAX_LATE_MS)
         sNextFrameMs = now; // first frame, or the tab was in the background: don't race to catch up
-    sNextFrameMs += WEB_FRAME_MS / sSpeed;
+    // At 1x the clock leans with the audio queue (web_audio.h), so the browser never runs it dry.
+    sNextFrameMs += WEB_FRAME_MS / sSpeed * (sSpeed == 1.0 ? WebAudio_PaceScale(sAudioDevice) : 1.0);
     const double delay = sNextFrameMs - now;
     if (delay > 0 || now - sLastYieldMs >= WEB_MAX_BURST_MS)
     {

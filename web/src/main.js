@@ -17,6 +17,7 @@ import {
     setQuickSaveEnabled, slotFile, StateBridge, writeSlot,
 } from './quick_state.js';
 import { QuickMenu } from './quick_menu.js';
+import { FastMusic } from './fast_music.js';
 import {
     applySamples, clearSamples, downloadSamples, hasAll, musicChoice, offeredSamples, setMusicChoice,
     storedSamples,
@@ -222,10 +223,17 @@ async function startGame(pack, { tableId, engine: engineUrl, table }, notice = n
     const setPaused = (reason, on) => {
         if (on) paused.add(reason); else paused.delete(reason);
         engine?._WebPlatform_SetPaused(paused.size > 0 ? 1 : 0);
+        applySpeed();
     };
     let speeds = loadSpeeds();
     let fastHeld = false;
-    const applySpeed = () => engine?._WebPlatform_SetSpeed(currentSpeed(speeds, fastHeld));
+    // Above 1x the game's own sound stops; the page plays its Fast Forward music instead.
+    const fastMusic = new FastMusic();
+    const applySpeed = () => {
+        const speed = currentSpeed(speeds, fastHeld);
+        engine?._WebPlatform_SetSpeed(speed);
+        fastMusic.follow(engine && paused.size === 0 ? speed : 1);
+    };
     const input = new Input({
         onMask: (mask) => engine?._WebInput_SetButtons(mask),
         onFast: (held) => {
@@ -366,6 +374,18 @@ async function startGame(pack, { tableId, engine: engineUrl, table }, notice = n
         }
         ui.canvas.focus();
     });
+    // A finger held on the game must not open the browser's context menu (on Android that also
+    // makes the phone vibrate).
+    ui.play.addEventListener('contextmenu', (event) => event.preventDefault());
+    // On a phone the first touch on the game also hides the browser's address bar (full screen).
+    // Once only: a player who leaves full screen stays out. A touch's activation comes on release.
+    if (isMobile() && document.fullscreenEnabled) {
+        ui.play.addEventListener('pointerup', (event) => {
+            if (event.pointerType === 'touch' && !document.fullscreenElement) {
+                ui.play.requestFullscreen?.().catch(() => {});
+            }
+        }, { capture: true, once: true });
+    }
     document.addEventListener('fullscreenchange', () => {
         ui.fullscreen.setAttribute('aria-label', document.fullscreenElement ? 'Exit Full Screen' : 'Full Screen');
     });

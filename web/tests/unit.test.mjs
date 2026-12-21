@@ -18,6 +18,7 @@ import {
     hotkeyAction, parseSlotFile, quickSaveEnabled, setQuickSaveEnabled, slotFile, StateBridge,
 } from '../src/quick_state.js';
 import { quickKeys } from '../src/settings.js';
+import { barNotes, midiToHz } from '../src/fast_music.js';
 import { aifToSample, applySamples, gitBlobId, hasAll, offeredSamples } from '../src/music.js';
 import { BLOBS, makeAif, makeRom, makeTable, makeZip, sha1 } from './synthetic_rom.mjs';
 
@@ -366,4 +367,21 @@ test('points every instrument that plays a sample at the downloaded one', () => 
 test('checks a download by its git blob id, as the asset manifest lists it', async () => {
     // git hash-object of the five bytes "hello" (no newline).
     assert.equal(await gitBlobId(new TextEncoder().encode('hello')), 'b6fc4c620b67d95f953a5c1c1230aaab5db5a1b0');
+});
+
+test('Fast Forward music: each bar keeps to its chord, loops, and brings the lead in later', () => {
+    assert.equal(midiToHz(69), 440);
+    for (let bar = 0; bar < 16; bar++) {
+        const notes = barNotes(bar);
+        const pad = new Set(notes.filter((n) => n.voice === 'pad').map((n) => n.midi % 12));
+        assert.equal(pad.size, 4);
+        const arp = notes.filter((n) => n.voice === 'arp');
+        assert.equal(arp.length, 8);
+        for (const note of arp) assert.ok(pad.has(note.midi % 12), `bar ${bar}: ${note.midi} is in the chord`);
+        for (const note of notes) assert.ok(note.beat >= 0 && note.beat + note.beats <= 4, 'inside the bar');
+        assert.deepEqual(notes.map((n) => n.beat), [...notes.map((n) => n.beat)].sort((a, b) => a - b));
+    }
+    assert.equal(barNotes(0).filter((n) => n.voice === 'lead').length, 0);
+    assert.ok(barNotes(4).some((n) => n.voice === 'lead'));
+    assert.deepEqual(barNotes(5).filter((n) => n.voice !== 'arp'), barNotes(9).filter((n) => n.voice !== 'arp'));
 });

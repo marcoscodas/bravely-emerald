@@ -43,10 +43,12 @@ export const DEFAULT_LAYOUT = Object.freeze({
         L: { x: 0.12, y: 0.57 }, R: { x: 0.88, y: 0.57 }, SELECT: { x: 0.38, y: 0.94 },
         START: { x: 0.62, y: 0.94 }, FAST: { x: 0.5, y: 0.57 }, STATE: { x: 0.5, y: 0.68 },
     }),
+    // Fast Forward sits at the bottom centre, in reach of either thumb; Select and Start go under
+    // the shoulders, clear of the D-pad and of the toolbar at the top centre.
     landscape: Object.freeze({
-        DPAD: { x: 0.1, y: 0.68 }, A: { x: 0.93, y: 0.6 }, B: { x: 0.85, y: 0.76 },
-        L: { x: 0.07, y: 0.14 }, R: { x: 0.93, y: 0.14 }, SELECT: { x: 0.06, y: 0.94 },
-        START: { x: 0.94, y: 0.94 }, FAST: { x: 0.93, y: 0.38 }, STATE: { x: 0.07, y: 0.38 },
+        DPAD: { x: 0.1, y: 0.65 }, A: { x: 0.93, y: 0.6 }, B: { x: 0.85, y: 0.76 },
+        L: { x: 0.07, y: 0.14 }, R: { x: 0.93, y: 0.14 }, SELECT: { x: 0.07, y: 0.33 },
+        START: { x: 0.93, y: 0.33 }, FAST: { x: 0.5, y: 0.92 }, STATE: { x: 0.07, y: 0.95 },
     }),
 });
 

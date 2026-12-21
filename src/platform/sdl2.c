@@ -74,6 +74,7 @@ static int32_t sFrameTextureIndex;
 // One thread in a page: the game runs on a fiber that the main loop resumes for each frame
 #include "web/web_deck.h"
 #include "web/web_state.h"
+#include "web/web_audio.h"
 #include <math.h>
 #endif
 
@@ -702,7 +703,11 @@ int main(int argc, char **argv)
     want.freq = VITA_AUDIO_RATE;
     want.format = AUDIO_F32;
     want.channels = 2;
+#ifdef PLATFORM_WEB
+    want.samples = WEB_AUDIO_BLOCK_SAMPLES;
+#else
     want.samples = 512;
+#endif
     cgb_audio_init(want.freq);
     sAudioStream = NULL;
 
@@ -825,6 +830,11 @@ int main(int argc, char **argv)
         {
             const bool is30FpsLocked = (sPlatformSettings[PLATFORM_SETTING_VOXEL_FPS] == 0) && !sFastForward && (timeScale <= 1.0);
             double dt = ((voxelActive && is30FpsLocked) ? (2.0 * fixedTimestep) : fixedTimestep) / timeScale;
+#ifdef PLATFORM_WEB
+            // The frame clock leans with the audio queue, so the browser never runs it dry.
+            if (timeScale == 1.0)
+                dt *= WebAudio_PaceScale(sdlAudioDevice);
+#endif
 
             // In 3D, render right after the game has produced a new frame (two at 30 FPS) instead
             // of on Core 0's own 60 Hz timer. The two clocks drift (Core 1 skews its period by
@@ -1175,7 +1185,17 @@ void Platform_QueueAudio(float *audioBuffer, u32 bufferSizeBytes)
 {
     if (sdlAudioDevice != 0 && audioBuffer != NULL && bufferSizeBytes > 0)
     {
+#ifdef PLATFORM_WEB
+        // Above 1x the page plays its own Fast Forward music (web/src/fast_music.js); the game's
+        // stays out whatever speed the device actually reaches.
+        if (sFastForward || speedUp)
+        {
+            SDL_ClearQueuedAudio(sdlAudioDevice);
+            return;
+        }
+#endif
         const uint32_t queued = SDL_GetQueuedAudioSize(sdlAudioDevice);
+#ifndef PLATFORM_WEB   // web_audio.c keeps the web build's queue
         // 6-frame (~100 ms) cushion at 48 kHz stereo float prevents audible dropouts without noticeable latency
         const uint32_t maxQueue = 6 * (VITA_AUDIO_RATE / 60) * 2 * sizeof(float);
 
@@ -1193,6 +1213,7 @@ void Platform_QueueAudio(float *audioBuffer, u32 bufferSizeBytes)
                 return;
             }
         }
+#endif
 
         static float sAdjustedAudio[8192];
         int32_t floatCount = bufferSizeBytes / sizeof(float);
@@ -1230,8 +1251,12 @@ void Platform_QueueAudio(float *audioBuffer, u32 bufferSizeBytes)
             return;
         }
 
+#ifdef PLATFORM_WEB
+        WebAudio_Queue(sdlAudioDevice, sAdjustedAudio, (uint32_t)floatCount);
+#else
         if (SDL_QueueAudio(sdlAudioDevice, sAdjustedAudio, floatCount * sizeof(float)) < 0)
             SDL_Log("Failed to queue audio: %s", SDL_GetError());
+#endif
     }
 }
 
