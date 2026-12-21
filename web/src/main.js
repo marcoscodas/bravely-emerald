@@ -1,21 +1,33 @@
 // Page logic of the web build: loads the offset table, reuses the stored game-file pack when there
-// is one, and otherwise asks for the ROM once, checks it, extracts the pack and stores it.
+// is one, and otherwise asks for the ROM once, checks it, extracts the pack and stores it. With the
+// pack in place it starts the game engine and wires the player's controls to it.
 // Runs on the page's main thread. Original code for the web build (MIT).
 
 import { checkEmeraldHeader, sha1Hex } from './rom_check.js';
 import { extractAssets, validateTable } from './asset_pack.js';
 import { clearPack, loadPack, requestPersistence, savePack } from './pack_store.js';
+import { Input } from './input.js';
+import { ControlsSheet } from './settings.js';
 
 const TABLE_URL = 'offsets/emerald.json';
+const ENGINE_URL = '../engine/pokeemerald.mjs';
+const TOOLBAR_IDLE_MS = 2500;
 
 const ui = {
+    setup: document.getElementById('setup'),
     status: document.getElementById('status'),
     picker: document.getElementById('rom-picker'),
+    drop: document.getElementById('drop'),
     input: document.getElementById('rom-input'),
     ready: document.getElementById('ready'),
     readyDetail: document.getElementById('ready-detail'),
     forget: document.getElementById('forget'),
     progress: document.getElementById('progress'),
+    play: document.getElementById('play'),
+    canvas: document.getElementById('canvas'),
+    toolbar: document.getElementById('toolbar'),
+    openSettings: document.getElementById('open-settings'),
+    fullscreen: document.getElementById('fullscreen'),
 };
 
 function show(state, message) {
@@ -24,6 +36,8 @@ function show(state, message) {
     ui.picker.hidden = state !== 'need-rom' && state !== 'error';
     ui.ready.hidden = state !== 'ready';
     ui.progress.hidden = state !== 'extracting';
+    ui.setup.hidden = state === 'playing';
+    ui.play.hidden = state !== 'playing';
 }
 
 async function loadTable() {
@@ -40,12 +54,6 @@ async function loadTable() {
     return { table, tableId: await sha1Hex(new TextEncoder().encode(text)) };
 }
 
-function showReady(pack) {
-    const date = new Date(pack.savedAt).toLocaleString();
-    ui.readyDetail.textContent = `${pack.assets.size} game files from your ROM (${pack.romCode}), saved ${date}.`;
-    show('ready', 'Game files ready. You will not be asked for the ROM again in this browser.');
-}
-
 async function importRom(file, table, tableId) {
     const rom = new Uint8Array(await file.arrayBuffer());
     const header = checkEmeraldHeader(rom);
@@ -55,7 +63,7 @@ async function importRom(file, table, tableId) {
     if ((await sha1Hex(rom)) !== table.rom_sha1) {
         throw new Error(`this dump (${header.code}) is not the one this build supports yet: ${table.rom_label}`);
     }
-    show('extracting', 'Extracting the game files from your ROM...');
+    show('extracting', 'Reading the game files from your ROM…');
     const assets = await extractAssets(rom, table, (done, total) => {
         ui.progress.max = total;
         ui.progress.value = done;
@@ -65,36 +73,131 @@ async function importRom(file, table, tableId) {
     return loadPack(tableId);
 }
 
+async function removeGameFiles() {
+    await clearPack();
+    location.reload();
+}
+
+/** Starts the engine, or says it is missing. Resolves once the game runs. */
+async function startGame(pack) {
+    show('loading', 'Starting the game…');
+    let createEngine;
+    try {
+        ({ default: createEngine } = await import(ENGINE_URL));
+    } catch {
+        ui.readyDetail.textContent = `${pack.assets.size} game files from your ROM (${pack.romCode}) are saved in this browser.`;
+        show('ready', 'The game engine isn’t built yet. See docs/WEB_BUILD.md to build it.');
+        return;
+    }
+
+    let engine = null;
+    const paused = new Set();
+    const setPaused = (reason, on) => {
+        if (on) paused.add(reason); else paused.delete(reason);
+        engine?._WebPlatform_SetPaused(paused.size > 0 ? 1 : 0);
+    };
+    const input = new Input({ onMask: (mask) => engine?._WebInput_SetButtons(mask) });
+    const sheet = new ControlsSheet({
+        input,
+        onOpenChange: (open) => {
+            setPaused('sheet', open);
+            if (!open) ui.canvas.focus();
+        },
+        onRemoveFiles: removeGameFiles,
+    });
+
+    ui.openSettings.addEventListener('click', () => sheet.open());
+    ui.fullscreen.addEventListener('click', () => {
+        if (document.fullscreenElement) {
+            document.exitFullscreen();
+        } else {
+            ui.play.requestFullscreen?.().catch(() => {});
+        }
+        ui.canvas.focus();
+    });
+    document.addEventListener('fullscreenchange', () => {
+        ui.fullscreen.setAttribute('aria-label', document.fullscreenElement ? 'Exit Full Screen' : 'Full Screen');
+    });
+    addEventListener('keydown', (event) => {
+        if (event.code === 'Escape' && !sheet.isOpen && !document.fullscreenElement) {
+            event.preventDefault();
+            sheet.open();
+        }
+    });
+    document.addEventListener('visibilitychange', () => setPaused('hidden', document.hidden));
+
+    let idleTimer = 0;
+    const wake = () => {
+        ui.toolbar.classList.remove('idle');
+        clearTimeout(idleTimer);
+        idleTimer = setTimeout(() => {
+            if (!ui.toolbar.matches(':hover, :focus-within')) ui.toolbar.classList.add('idle');
+        }, TOOLBAR_IDLE_MS);
+    };
+    ui.play.addEventListener('pointermove', wake);
+    ui.play.addEventListener('pointerdown', wake);
+    ui.toolbar.addEventListener('focusin', wake);
+
+    show('playing', '');
+    wake();
+    input.start();
+    ui.canvas.focus();
+    engine = await createEngine({
+        canvas: ui.canvas,
+        print: () => {},
+        printErr: () => {},
+        onAbort: () => show('error', 'The game stopped. Reload the page to start again.'),
+    });
+    engine._WebPlatform_SetPaused(paused.size > 0 ? 1 : 0);
+    engine._WebInput_SetButtons(Math.max(input.mask, 0));
+}
+
+function watchPicker(table, tableId) {
+    const take = async (file) => {
+        if (!file) {
+            return;
+        }
+        try {
+            await startGame(await importRom(file, table, tableId));
+        } catch (error) {
+            show('error', error.message);
+        }
+    };
+    ui.input.addEventListener('change', () => {
+        const file = ui.input.files?.[0];
+        ui.input.value = '';
+        take(file);
+    });
+    for (const type of ['dragenter', 'dragover']) {
+        ui.drop.addEventListener(type, (event) => {
+            event.preventDefault();
+            ui.drop.classList.add('drop--over');
+        });
+    }
+    ui.drop.addEventListener('dragleave', () => ui.drop.classList.remove('drop--over'));
+    ui.drop.addEventListener('drop', (event) => {
+        event.preventDefault();
+        ui.drop.classList.remove('drop--over');
+        take(event.dataTransfer?.files?.[0]);
+    });
+}
+
 async function start() {
     const loaded = await loadTable();
     if (!loaded) {
-        show('no-table', 'This build has no offset table yet, so it cannot read a ROM. See docs/WEB_BUILD.md.');
+        show('no-table', 'This build has no offset table yet, so it can’t read a ROM. See docs/WEB_BUILD.md.');
         return;
     }
     const { table, tableId } = loaded;
     const pack = await loadPack(tableId);
     if (pack) {
-        showReady(pack);
+        await startGame(pack);
         return;
     }
-    show('need-rom', 'Pick your Pokémon Emerald dump. It stays in this browser and is read only once.');
-    ui.input.addEventListener('change', async () => {
-        const file = ui.input.files?.[0];
-        ui.input.value = '';
-        if (!file) {
-            return;
-        }
-        try {
-            showReady(await importRom(file, table, tableId));
-        } catch (error) {
-            show('error', error.message);
-        }
-    });
+    show('need-rom', 'To play, choose your own Pokémon Emerald ROM.');
+    watchPicker(table, tableId);
 }
 
-ui.forget.addEventListener('click', async () => {
-    await clearPack();
-    location.reload();
-});
+ui.forget.addEventListener('click', removeGameFiles);
 
 start().catch((error) => show('error', error.message));

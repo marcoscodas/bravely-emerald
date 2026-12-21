@@ -6,6 +6,9 @@ import { test } from 'node:test';
 
 import { checkEmeraldHeader, sha1Hex } from '../src/rom_check.js';
 import { extractAssets, validateTable } from '../src/asset_pack.js';
+import {
+    DEFAULT_BINDINGS, keyLabel, loadBindings, maskFromKeys, maskFromPad, padLabel, rebind, saveBindings,
+} from '../src/input.js';
 import { BLOBS, makeRom, makeTable, sha1 } from './synthetic_rom.mjs';
 
 test('accepts an Emerald header of any language', () => {
@@ -51,4 +54,39 @@ test('validateTable rejects malformed tables', () => {
     assert.match(validateTable({ format: 1 }), /no rom_sha1/);
     const outOfRange = { ...table, assets: [{ path: 'x', offset: 16 * 1024 * 1024, length: 1, sha1: 'a' }] };
     assert.match(validateTable(outOfRange), /bad offset table entry/);
+});
+
+test('maps held keys and controller state to the GBA KEYINPUT bits', () => {
+    assert.equal(maskFromKeys(new Set(['KeyZ', 'Enter', 'ArrowUp']), DEFAULT_BINDINGS.keyboard), 1 | 8 | 64);
+    assert.equal(maskFromKeys(new Set(['KeyQ']), DEFAULT_BINDINGS.keyboard), 0);
+    const buttons = Array.from({ length: 17 }, (_, i) => ({ pressed: i === 1 || i === 4 }));
+    assert.equal(maskFromPad({ buttons, axes: [0.9, -0.9] }, DEFAULT_BINDINGS.gamepad), 2 | 512 | 16 | 64);
+});
+
+test('rebinding swaps a key already in use, so no key drives two buttons', () => {
+    const next = rebind(DEFAULT_BINDINGS.keyboard, 'A', 'KeyX');
+    assert.equal(next.A, 'KeyX');
+    assert.equal(next.B, 'KeyZ');
+    assert.equal(new Set(Object.values(next)).size, Object.keys(next).length);
+    assert.equal(rebind(DEFAULT_BINDINGS.keyboard, 'A', 'KeyK').B, 'KeyX');
+});
+
+test('keeps the mapping in storage and ignores what it cannot use', () => {
+    const store = new Map();
+    const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+    assert.deepEqual(loadBindings(storage), DEFAULT_BINDINGS);
+    saveBindings({ keyboard: { ...DEFAULT_BINDINGS.keyboard, A: 'KeyK', B: 'Escape' }, gamepad: { A: 'x' } }, storage);
+    const loaded = loadBindings(storage);
+    assert.equal(loaded.keyboard.A, 'KeyK');
+    assert.equal(loaded.keyboard.B, 'KeyX');
+    assert.equal(loaded.gamepad.A, 0);
+    store.set('bravely-emerald.bindings.v1', '{not json');
+    assert.deepEqual(loadBindings(storage), DEFAULT_BINDINGS);
+});
+
+test('names keys and controller buttons the way the hardware prints them', () => {
+    assert.equal(keyLabel('KeyZ'), 'Z');
+    assert.equal(keyLabel('ArrowLeft'), '←');
+    assert.equal(padLabel(0, 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e)'), 'A');
+    assert.equal(padLabel(0, 'DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)'), 'Cross');
 });

@@ -11,6 +11,7 @@ const romFile = { name: 'emerald.gba', mimeType: 'application/octet-stream', buf
 
 test.beforeEach(async ({ page }) => {
     await page.route('**/offsets/emerald.json', (route) => route.fulfill({ json: table }));
+    await page.route('**/engine/**', (route) => route.abort());
 });
 
 test('asks for the ROM once and keeps the game files across reloads', async ({ page }) => {
@@ -44,6 +45,7 @@ test('rejects a file that is not Emerald and a dump the table does not cover', a
 
 test('says so when the build has no offset table', async ({ page }) => {
     await page.unroute('**/offsets/emerald.json');
+    await page.route('**/offsets/emerald.json', (route) => route.fulfill({ status: 404 }));
     await page.goto('/');
     await expect(page.locator('#status')).toHaveAttribute('data-state', 'no-table');
 });

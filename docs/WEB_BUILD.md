@@ -46,12 +46,23 @@ published build will take the data from the player's ROM through the offset tabl
 ```sh
 source ~/emsdk/emsdk_env.sh        # Emscripten (tested with 7.0.5)
 tools/web/build_engine.sh          # needs the game files and host tools from BUILD.md steps 0-2
-cd build-web/out && python3 -m http.server 8000   # open http://127.0.0.1:8000/pokeemerald.html
+cd web && node tests/serve.mjs 8765   # open http://127.0.0.1:8765/
 ```
 
-Keys: arrows, Z = A, X = B, Enter = START, Backspace = SELECT, A = L, S = R; a gamepad works too.
+The script writes `web/engine/pokeemerald.mjs` and `pokeemerald.wasm` (git-ignored). The page starts
+the engine only once the game files from the ROM are in place, so the first visit still asks for the
+ROM. Without `web/engine/` the page says the engine is not built yet.
+
+The play screen shows the game and two buttons that hide when the pointer is still: Controls (also
+Esc) and Full Screen. Controls is a sheet that maps the ten GBA buttons to keys and to controller
+buttons; Cancel drops the changes and Done keeps them in `localStorage`. A key already in use swaps
+places, so no key drives two buttons. The game pauses while the sheet is open or the tab is hidden.
+Default keys: arrows, Z = A, X = B, Return = Start, Backspace = Select, A = L, S = R; on a controller,
+the standard layout plus the left stick. `src/input.js` reads the keyboard and the Gamepad API and
+hands the held-button mask to the engine (`WebInput_SetButtons`); the engine reads no input itself.
+
 Saves and the platform settings go to `/userdata`, an IDBFS mount kept in IndexedDB, so they survive
-reloads.
+reloads. Remove Game Files clears the game files only, not the save.
 
 How it is put together:
 

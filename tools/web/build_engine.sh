@@ -2,7 +2,7 @@
 # Builds the browser engine: the classic 2D game compiled to WebAssembly with Emscripten.
 #
 #     source ~/emsdk/emsdk_env.sh
-#     tools/web/build_engine.sh            # -> build-web/out/pokeemerald.{html,js,wasm}
+#     tools/web/build_engine.sh            # -> web/engine/pokeemerald.{mjs,wasm}
 #
 # Needs the game files and host tools in place (tools/fetch_assets.sh, make_tools.mk,
 # vita/assets.mk; tools/macos/build.sh or the Deck/Windows flows do all three), emcc, clang
@@ -37,7 +37,7 @@ command -v "$HOST_CLANG" >/dev/null || die "clang not found (set WEB_HOST_CLANG)
 
 GEN="$OUT/generated"
 OBJ="$OUT/obj"
-mkdir -p "$GEN" "$OBJ" "$OUT/out"
+mkdir -p "$GEN" "$OBJ"
 export ROOT OUT GEN OBJ GAME_DEFINES LIBC_DEFINES HOST_CLANG PY
 
 newer() { [ ! -e "$2" ] || [ "$1" -nt "$2" ]; }
@@ -114,9 +114,14 @@ sed "s|^\(.*\)\.s$|$GEN/\1.wasm.o|" "$OUT/asm_sources.txt" > "$OUT/asm_objects.t
 # ------------------------------------------------------------------ 3. link
 echo "=== Linking"
 cat "$OUT/c_objects.txt" "$OUT/asm_objects.txt" > "$OUT/link.rsp"
-emcc -O2 @"$OUT/link.rsp" -o "$OUT/out/pokeemerald.html" \
+ENGINE_DIR="${WEB_ENGINE_DIR:-web/engine}"
+mkdir -p "$ENGINE_DIR"
+# An ES module the page imports (web/src/main.js): no Emscripten shell page, nothing printed.
+emcc -O2 @"$OUT/link.rsp" -o "$ENGINE_DIR/pokeemerald.mjs" \
     -sUSE_SDL=2 -sASYNCIFY -sASYNCIFY_STACK_SIZE=262144 -sSTACK_SIZE=4MB \
     -sINITIAL_MEMORY=128MB -sALLOW_MEMORY_GROWTH -sFORCE_FILESYSTEM -lidbfs.js \
+    -sMODULARIZE -sEXPORT_ES6 -sEXPORT_NAME=createEngine -sENVIRONMENT=web \
+    -sEXPORTED_FUNCTIONS=_main,_WebInput_SetButtons,_WebPlatform_SetPaused \
     -Wl,--fatal-warnings --pre-js src/platform/web/web_pre.js
-ls -la "$OUT/out"
-echo "=== Done: serve $OUT/out over HTTP and open pokeemerald.html"
+ls -la "$ENGINE_DIR"
+echo "=== Done: cd web && node tests/serve.mjs 8765, then open http://127.0.0.1:8765/"

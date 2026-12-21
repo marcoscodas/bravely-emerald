@@ -4,7 +4,8 @@
  * One thread. The game runs AgbMain() on the browser's main thread under Asyncify: each
  * VBlankIntrWait() draws the frame with the software PPU (gba_fast_draw.c, which also runs the
  * per-line VCount/HBlank events and so the m4a mixer), presents it, raises the VBlank interrupt,
- * and sleeps until the next 1/60 s, which hands control back to the browser.
+ * and sleeps until the next 1/60 s, which hands control back to the browser. Input comes from the
+ * page (WebInput_SetButtons), which owns the player's key and gamepad bindings.
  * Saves (the 128 KB flash) and the platform settings live in /userdata, an IDBFS mount kept in
  * IndexedDB (web_pre.js mounts it and loads it before main()).
  * The HD-2D layer (voxel world, native UI) is not part of this build; web_hooks.c answers its
@@ -44,17 +45,17 @@
 #define WEB_DC_BLOCK 0.9995f
 #define WEB_MAX_AUDIO_FLOATS 8192
 #define VBLANK_INTR_INDEX 4
-#define AXIS_DEADZONE 12000
+#define WEB_PAUSE_POLL_MS 50
 
 static SDL_Window *sWindow;
 static SDL_Renderer *sRenderer;
 static SDL_Texture *sTexture;
 static SDL_AudioDeviceID sAudioDevice;
-static SDL_GameController *sController;
 static FILE *sSaveFile;
 static uint16_t sFrame555[FRAME_LINE_WIDTH * DISPLAY_HEIGHT];
 static uint32_t sFrameRgba[FRAME_LINE_WIDTH * DISPLAY_HEIGHT];
-static uint16_t sKeyboardKeys;
+static uint16_t sHeldButtons;
+static bool sPaused;
 static double sNextFrameMs;
 
 struct SiiRtcInfo internalClock;
@@ -190,67 +191,38 @@ static void OpenAudio(void)
         SDL_PauseAudioDevice(sAudioDevice, 0);
 }
 
-// ------------------------------------------------------------------ input
+// ------------------------------------------------------------------ input (from the page)
 
-static uint16_t KeyToButton(SDL_Keycode key)
+/**
+ * @brief Sets the GBA buttons held right now. The page reads the keyboard and gamepads with the
+ * player's own bindings (web/src/input.js) and calls this whenever the held set changes.
+ * @param buttons KEYINPUT bits (A_BUTTON, DPAD_UP, ...) that are down.
+ */
+EMSCRIPTEN_KEEPALIVE void WebInput_SetButtons(uint16_t buttons)
 {
-    switch (key)
-    {
-    case SDLK_z: return A_BUTTON;
-    case SDLK_x: return B_BUTTON;
-    case SDLK_RETURN: return START_BUTTON;
-    case SDLK_BACKSPACE: return SELECT_BUTTON;
-    case SDLK_a: return L_BUTTON;
-    case SDLK_s: return R_BUTTON;
-    case SDLK_UP: return DPAD_UP;
-    case SDLK_DOWN: return DPAD_DOWN;
-    case SDLK_LEFT: return DPAD_LEFT;
-    case SDLK_RIGHT: return DPAD_RIGHT;
-    default: return 0;
-    }
+    sHeldButtons = buttons;
 }
 
-static uint16_t ControllerButtons(void)
+/**
+ * @brief Pauses or resumes the game between frames (settings sheet open, tab hidden).
+ * @param paused nonzero to pause.
+ */
+EMSCRIPTEN_KEEPALIVE void WebPlatform_SetPaused(int32_t paused)
 {
-    if (sController == NULL)
-        return 0;
-    static const struct { SDL_GameControllerButton pad; uint16_t gba; } kMap[] = {
-        { SDL_CONTROLLER_BUTTON_A, A_BUTTON },          { SDL_CONTROLLER_BUTTON_B, B_BUTTON },
-        { SDL_CONTROLLER_BUTTON_START, START_BUTTON },  { SDL_CONTROLLER_BUTTON_BACK, SELECT_BUTTON },
-        { SDL_CONTROLLER_BUTTON_LEFTSHOULDER, L_BUTTON }, { SDL_CONTROLLER_BUTTON_RIGHTSHOULDER, R_BUTTON },
-        { SDL_CONTROLLER_BUTTON_DPAD_UP, DPAD_UP },     { SDL_CONTROLLER_BUTTON_DPAD_DOWN, DPAD_DOWN },
-        { SDL_CONTROLLER_BUTTON_DPAD_LEFT, DPAD_LEFT }, { SDL_CONTROLLER_BUTTON_DPAD_RIGHT, DPAD_RIGHT },
-    };
-    uint16_t keys = 0;
-    for (size_t i = 0; i < sizeof(kMap) / sizeof(kMap[0]); i++)
-    {
-        if (SDL_GameControllerGetButton(sController, kMap[i].pad))
-            keys |= kMap[i].gba;
-    }
-    const int16_t x = SDL_GameControllerGetAxis(sController, SDL_CONTROLLER_AXIS_LEFTX);
-    const int16_t y = SDL_GameControllerGetAxis(sController, SDL_CONTROLLER_AXIS_LEFTY);
-    keys |= (x < -AXIS_DEADZONE) ? DPAD_LEFT : (x > AXIS_DEADZONE) ? DPAD_RIGHT : 0;
-    keys |= (y < -AXIS_DEADZONE) ? DPAD_UP : (y > AXIS_DEADZONE) ? DPAD_DOWN : 0;
-    return keys;
+    sPaused = paused != 0;
 }
 
-static void ProcessEvents(void)
+static void DrainEvents(void)
 {
     SDL_Event event;
     while (SDL_PollEvent(&event))
     {
-        if (event.type == SDL_KEYDOWN)
-            sKeyboardKeys |= KeyToButton(event.key.keysym.sym);
-        else if (event.type == SDL_KEYUP)
-            sKeyboardKeys &= (uint16_t)~KeyToButton(event.key.keysym.sym);
-        else if (event.type == SDL_CONTROLLERDEVICEADDED && sController == NULL)
-            sController = SDL_GameControllerOpen(event.cdevice.which);
     }
 }
 
 u16 Platform_GetKeyInput(void)
 {
-    return sKeyboardKeys | ControllerButtons();
+    return sPaused ? 0 : sHeldButtons;
 }
 
 // ------------------------------------------------------------------ video and frame pacing
@@ -279,11 +251,16 @@ static void WaitForNextFrame(void)
     sNextFrameMs += WEB_FRAME_MS;
     const double delay = sNextFrameMs - emscripten_get_now();
     emscripten_sleep(delay > 0 ? (unsigned int)delay : 0);
+    while (sPaused)
+    {
+        emscripten_sleep(WEB_PAUSE_POLL_MS);
+        sNextFrameMs = 0;
+    }
 }
 
 void VBlankIntrWait(void)
 {
-    ProcessEvents();
+    DrainEvents();
     PresentFrame();
     REG_DISPSTAT |= INTR_FLAG_VBLANK;
     RunDMAs(DMA_VBLANK);
@@ -371,7 +348,10 @@ void Platform_SetAlarm(u8 *alarmData)
 
 int main(void)
 {
-    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_EVENTS | SDL_INIT_GAMECONTROLLER) < 0)
+    // Keys and gamepads are read by the page with the player's bindings; SDL listens on the canvas
+    // only (which never takes focus), so it neither sees nor swallows the page's key presses.
+    SDL_SetHint(SDL_HINT_EMSCRIPTEN_KEYBOARD_ELEMENT, "#canvas");
+    if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO) < 0)
     {
         fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
         return 1;

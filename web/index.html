@@ -2,34 +2,75 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self' 'wasm-unsafe-eval'">
 <title>Bravely Emerald</title>
 <link rel="stylesheet" href="style.css">
 <script type="module" src="src/main.js"></script>
 </head>
 <body>
-<main>
-  <h1>Bravely Emerald</h1>
-  <p class="lead">Pokémon Emerald, reimagined as an HD-2D game, in your browser.</p>
+<main id="setup" class="setup">
+  <div class="setup-card">
+    <h1 class="t-title-1">Bravely Emerald</h1>
 
-  <p id="status" role="status" aria-live="polite" data-state="loading">Loading...</p>
-  <progress id="progress" hidden></progress>
+    <p id="status" class="status" role="status" aria-live="polite" data-state="loading">Loading…</p>
+    <progress id="progress" hidden></progress>
 
-  <section id="rom-picker" hidden>
-    <label for="rom-input">Your Pokémon Emerald dump (.gba)</label>
-    <input id="rom-input" type="file" accept=".gba,application/octet-stream">
-    <p class="note">This site holds no game data. The game files are cut out of your own ROM here, in
-      this tab, and kept in this browser's storage. The ROM is not stored and never leaves your
-      computer.</p>
-  </section>
+    <section id="rom-picker" hidden>
+      <label class="drop" for="rom-input" id="drop">
+        <svg class="drop-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m0 0-4 4m4-4 4 4M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3"/></svg>
+        <span class="drop-title">Choose Your Emerald ROM</span>
+        <span class="drop-hint">or drop the .gba file here</span>
+      </label>
+      <input id="rom-input" class="visually-hidden" type="file" accept=".gba,application/octet-stream">
+      <p class="note">You are asked once. The game files are read from your ROM in this tab and kept in this
+        browser. The ROM itself is not stored and never leaves your computer.</p>
+    </section>
 
-  <section id="ready" hidden>
-    <p id="ready-detail"></p>
-    <p class="note">The game itself is not part of this build yet; it comes with the WebAssembly engine
-      (see the proposal in issue #19).</p>
-    <button id="forget" type="button">Forget the game files</button>
-  </section>
+    <section id="ready" hidden>
+      <p id="ready-detail" class="note"></p>
+      <button id="forget" class="btn btn--tinted-destructive" type="button">Remove Game Files</button>
+    </section>
+  </div>
 </main>
+
+<div id="play" class="play" hidden>
+  <canvas id="canvas" tabindex="-1" aria-label="Game screen" width="720" height="480"></canvas>
+  <div id="toolbar" class="toolbar glass" role="toolbar" aria-label="Game controls">
+    <button id="open-settings" class="icon-btn" type="button" aria-label="Controls" title="Controls (Esc)">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h4M8 9v4M15 12h.01M18 10h.01"/><path d="M7 6h10a5 5 0 0 1 4.9 6l-.8 4a3 3 0 0 1-5.4 1.1L14.5 15h-5l-1.2 2.1A3 3 0 0 1 2.9 16l-.8-4A5 5 0 0 1 7 6Z"/></svg>
+    </button>
+    <button id="fullscreen" class="icon-btn" type="button" aria-label="Full Screen" title="Full Screen">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+    </button>
+  </div>
+</div>
+
+<dialog id="settings" class="sheet" aria-labelledby="settings-title" tabindex="-1" autofocus>
+  <form method="dialog" class="sheet-body">
+    <header class="sheet-bar">
+      <button id="settings-cancel" class="btn btn--plain" type="button">Cancel</button>
+      <h2 id="settings-title" class="t-headline">Controls</h2>
+      <button id="settings-done" class="btn btn--plain btn--strong" type="button">Done</button>
+    </header>
+
+    <div class="segmented" role="group" aria-label="Input device">
+      <button type="button" data-device="keyboard" aria-pressed="true">Keyboard</button>
+      <button type="button" data-device="gamepad" aria-pressed="false">Controller</button>
+    </div>
+    <p id="device-note" class="note device-note" hidden></p>
+
+    <div id="bindings" class="list" role="list"></div>
+
+    <div class="list">
+      <button id="restore" class="list-row list-row--action" type="button">Restore Defaults</button>
+    </div>
+    <div class="list">
+      <button id="remove-files" class="list-row list-row--destructive" type="button">Remove Game Files</button>
+    </div>
+    <p class="note">Removing the game files keeps your save. You will be asked for the ROM again.</p>
+  </form>
+</dialog>
 </body>
 </html>
