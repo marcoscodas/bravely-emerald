@@ -1,6 +1,8 @@
 #include "global.h"
 #include "main.h"
 
+struct GcmbStruct;
+
 #include <stdio.h>
 
 #define STUB_FUNC(func) func { puts("function \"" #func "\" is a stub"); }
@@ -12,12 +14,14 @@ STUB_FUNC_QUIET_BLOCK(bool8 HandleLinkConnection(), return 0;)
 STUB_FUNC_QUIET(void Task_InitUnionRoom())
 STUB_FUNC(int MultiBoot(struct MultiBootParam *mp))
 STUB_FUNC(void RegisterRamReset(u32 resetFlags))
+#ifndef PLATFORM_WEB // the web build defines IntrMain as the data crt0.h declares (web_hooks.c)
 STUB_FUNC(void IntrMain())
+#endif
 STUB_FUNC(void GameCubeMultiBoot_Hash())
-STUB_FUNC_QUIET(void GameCubeMultiBoot_Main())
-STUB_FUNC(void GameCubeMultiBoot_ExecuteProgram())
-STUB_FUNC(void GameCubeMultiBoot_Init())
-STUB_FUNC(void GameCubeMultiBoot_HandleSerialInterrupt())
+STUB_FUNC_QUIET(void GameCubeMultiBoot_Main(struct GcmbStruct *pStruct))
+STUB_FUNC(void GameCubeMultiBoot_ExecuteProgram(struct GcmbStruct *pStruct))
+STUB_FUNC(void GameCubeMultiBoot_Init(struct GcmbStruct *pStruct))
+STUB_FUNC(void GameCubeMultiBoot_HandleSerialInterrupt(struct GcmbStruct *pStruct))
 STUB_FUNC(void GameCubeMultiBoot_Quit())
 STUB_FUNC(void rfu_initializeAPI())
 STUB_FUNC(void InitRFUAPI(void))
