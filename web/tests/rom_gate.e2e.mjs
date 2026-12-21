@@ -3,7 +3,7 @@
 
 import { expect, test } from '@playwright/test';
 
-import { makeRom, makeTable } from './synthetic_rom.mjs';
+import { makeRom, makeTable, makeZip } from './synthetic_rom.mjs';
 
 const rom = makeRom();
 const table = makeTable(rom);
@@ -48,4 +48,13 @@ test('says so when the build has no offset table', async ({ page }) => {
     await page.route('**/offsets/emerald.json', (route) => route.fulfill({ status: 404 }));
     await page.goto('/');
     await expect(page.locator('#status')).toHaveAttribute('data-state', 'no-table');
+});
+
+test('takes the ROM straight from a zip file', async ({ page }) => {
+    const status = page.locator('#status');
+    await page.goto('/');
+    const zip = makeZip([{ name: 'emerald.gba', data: rom }]);
+    await page.locator('#rom-input').setInputFiles({ name: 'emerald.zip', mimeType: 'application/zip', buffer: Buffer.from(zip) });
+    await expect(status).toHaveAttribute('data-state', 'ready');
+    await expect(page.locator('#ready-detail')).toContainText('3 game files from your ROM (BPEE)');
 });

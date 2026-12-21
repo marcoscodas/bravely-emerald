@@ -4,6 +4,7 @@
 // Runs on the page's main thread. Original code for the web build (MIT).
 
 import { checkEmeraldHeader, sha1Hex } from './rom_check.js';
+import { isZip, romFromZip } from './rom_zip.js';
 import { extractAssets, validateTable } from './asset_pack.js';
 import { clearPack, loadPack, requestPersistence, savePack } from './pack_store.js';
 import { Input } from './input.js';
@@ -55,7 +56,11 @@ async function loadTable() {
 }
 
 async function importRom(file, table, tableId) {
-    const rom = new Uint8Array(await file.arrayBuffer());
+    let rom = new Uint8Array(await file.arrayBuffer());
+    if (isZip(rom)) {
+        show('extracting', 'Opening the zip file…');
+        ({ rom } = await romFromZip(rom));
+    }
     const header = checkEmeraldHeader(rom);
     if (!header.ok) {
         throw new Error(header.reason);

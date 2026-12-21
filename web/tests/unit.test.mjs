@@ -9,7 +9,8 @@ import { extractAssets, validateTable } from '../src/asset_pack.js';
 import {
     DEFAULT_BINDINGS, keyLabel, loadBindings, maskFromKeys, maskFromPad, padLabel, rebind, saveBindings,
 } from '../src/input.js';
-import { BLOBS, makeRom, makeTable, sha1 } from './synthetic_rom.mjs';
+import { isZip, romFromZip } from '../src/rom_zip.js';
+import { BLOBS, makeRom, makeTable, makeZip, sha1 } from './synthetic_rom.mjs';
 
 test('accepts an Emerald header of any language', () => {
     assert.deepEqual(checkEmeraldHeader(makeRom()), { ok: true, code: 'BPEE' });
@@ -89,4 +90,19 @@ test('names keys and controller buttons the way the hardware prints them', () =>
     assert.equal(keyLabel('ArrowLeft'), '←');
     assert.equal(padLabel(0, 'Xbox Wireless Controller (STANDARD GAMEPAD Vendor: 045e)'), 'A');
     assert.equal(padLabel(0, 'DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)'), 'Cross');
+});
+
+test('takes the ROM out of a zip, deflated or stored, skipping other files', async () => {
+    const rom = makeRom();
+    const notes = new TextEncoder().encode('readme');
+    for (const store of [false, true]) {
+        const zip = makeZip([{ name: 'readme.txt', data: notes }, { name: 'Emerald (USA).GBA', data: rom, store }]);
+        assert.ok(isZip(zip));
+        const found = await romFromZip(zip);
+        assert.equal(found.name, 'Emerald (USA).GBA');
+        assert.equal(sha1(found.rom), sha1(rom));
+    }
+    assert.ok(!isZip(rom));
+    await assert.rejects(romFromZip(makeZip([{ name: 'readme.txt', data: notes }])), /no \.gba file/);
+    await assert.rejects(romFromZip(new Uint8Array(64)), /damaged/);
 });
