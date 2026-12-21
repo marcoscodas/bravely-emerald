@@ -1,0 +1,66 @@
+# Web build: tests on every change to web/ or tools/web/, and a manual deploy to GitHub Pages.
+# The site holds no game data: index.html, the page scripts and the offset table (numbers only).
+name: Web
+
+on:
+  pull_request:
+    paths: ["web/**", "tools/web/**", ".github/workflows/web.yml"]
+  push:
+    branches: [main]
+    paths: ["web/**", "tools/web/**", ".github/workflows/web.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+      - run: npm ci
+      - name: Unit tests (page)
+        run: npm test
+      - name: Unit tests (offset table generator)
+        run: python3 -I -m unittest discover -s ../tools/web -v
+      - run: npx playwright install --with-deps chromium
+      - name: Browser tests (headless Chromium)
+        run: npm run test:e2e
+
+  deploy:
+    if: github.event_name == 'workflow_dispatch'
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Assemble the site (page files only)
+        run: |
+          mkdir -p _site
+          cp web/index.html web/style.css _site/
+          cp -r web/src _site/src
+          if [ -d web/offsets ]; then cp -r web/offsets _site/offsets; fi
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+      - id: deployment
+        uses: actions/deploy-pages@v5
