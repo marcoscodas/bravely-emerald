@@ -1,5 +1,8 @@
 # Web build: tests on every change to web/ or tools/web/, and a manual deploy to GitHub Pages.
-# The site holds no game data: index.html, the page scripts and the offset table (numbers only).
+# The site holds no game data: the page, the engine with holes where the data goes, and the offset
+# table (numbers only). The engine and table need a ROM to build (tools/web/build_engine.sh), so they
+# are built outside CI and attached to a GitHub Release of this repository; the deploy takes them
+# from the release named in engine_release.
 name: Web
 
 on:
@@ -9,6 +12,11 @@ on:
     branches: [main]
     paths: ["web/**", "tools/web/**", ".github/workflows/web.yml"]
   workflow_dispatch:
+    inputs:
+      engine_release:
+        description: "Release whose assets are the engine and table (pokeemerald.mjs, pokeemerald.wasm, emerald.json); empty deploys the page alone"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -33,7 +41,7 @@ jobs:
       - run: npm ci
       - name: Unit tests (page)
         run: npm test
-      - name: Unit tests (offset table generator)
+      - name: Unit tests (holes, offset table, data converter)
         run: python3 -I -m unittest discover -s ../tools/web -v
       - run: npx playwright install --with-deps chromium
       - name: Browser tests (headless Chromium)
@@ -57,7 +65,23 @@ jobs:
           mkdir -p _site
           cp web/index.html web/style.css _site/
           cp -r web/src _site/src
-          if [ -d web/offsets ]; then cp -r web/offsets _site/offsets; fi
+      - name: Add the engine and its table from the release
+        if: inputs.engine_release != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE: ${{ inputs.engine_release }}
+        run: |
+          mkdir -p _site/engine _site/offsets
+          gh release download "$RELEASE" -R "$GITHUB_REPOSITORY" -D _site/engine \
+            -p pokeemerald.mjs -p pokeemerald.wasm
+          gh release download "$RELEASE" -R "$GITHUB_REPOSITORY" -D _site/offsets -p emerald.json
+          # The table fits one engine build only: its holes are addresses in that engine.
+          python3 -I -c '
+          import hashlib, json, sys
+          table = json.load(open("_site/offsets/emerald.json"))
+          engine = hashlib.sha1(open("_site/engine/pokeemerald.wasm", "rb").read()).hexdigest()
+          sys.exit(None if table["engine_sha1"] == engine else "the table was made for another engine build")
+          '
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:

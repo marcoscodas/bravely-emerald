@@ -102,5 +102,15 @@ modules, never a real ROM.
 GitHub Pages is manual (Actions → Web → Run workflow) and needs Pages set to "GitHub Actions" in the
 repository settings.
 
-The workflow cannot build the engine and its table: that needs a ROM, which CI does not have. Until they
-are built with a ROM and published with the site, the deployed page says it cannot read a ROM yet.
+The workflow cannot build the engine and its table: that needs a ROM, which CI does not have. They are
+built with `tools/web/build_engine.sh` and attached to a release of the repository, which holds no game
+data either:
+
+```sh
+gh release create web-engine-<commit> web/engine/pokeemerald.mjs web/engine/pokeemerald.wasm \
+    web/offsets/emerald.json --target <commit> --title "Web engine <commit>"
+```
+
+Then run the workflow with `engine_release` set to that tag. The deploy checks that the table was made
+for that exact engine (its `engine_sha1`). Without `engine_release` it deploys the page alone, which
+says it cannot read a ROM yet.
