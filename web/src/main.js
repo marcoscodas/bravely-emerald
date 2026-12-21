@@ -13,6 +13,19 @@ import { ControlsSheet } from './settings.js';
 const TABLE_URL = 'offsets/emerald.json';
 const ENGINE_URL = '../engine/pokeemerald.mjs';
 const TOOLBAR_IDLE_MS = 2500;
+const MEMORY_PREFIX = 'mem:';
+
+/**
+ * Writes the game's data into the engine's memory before main() runs: the engine is built with a
+ * hole wherever its data goes, and the table names each hole as "mem:<hex address>".
+ */
+function fillHoles(heap, assets) {
+    for (const [path, bytes] of assets) {
+        if (path.startsWith(MEMORY_PREFIX)) {
+            heap.set(bytes, Number.parseInt(path.slice(MEMORY_PREFIX.length), 16));
+        }
+    }
+}
 
 const ui = {
     setup: document.getElementById('setup'),
@@ -151,6 +164,7 @@ async function startGame(pack) {
         canvas: ui.canvas,
         print: () => {},
         printErr: () => {},
+        preRun: [(module) => fillHoles(module.HEAPU8, pack.assets)],
         onAbort: () => show('error', 'The game stopped. Reload the page to start again.'),
     });
     engine._WebPlatform_SetPaused(paused.size > 0 ? 1 : 0);

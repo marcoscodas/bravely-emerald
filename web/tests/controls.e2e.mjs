@@ -4,15 +4,17 @@
 
 import { expect, test } from '@playwright/test';
 
-import { makeRom, makeTable } from './synthetic_rom.mjs';
+import { BLOBS, makeRom, makeTable } from './synthetic_rom.mjs';
 
 const rom = makeRom();
 const table = makeTable(rom);
 const romFile = { name: 'emerald.gba', mimeType: 'application/octet-stream', buffer: Buffer.from(rom) };
 
 const FAKE_ENGINE = `
-export default async function createEngine() {
-    const calls = (globalThis.engineCalls = { buttons: [], paused: [] });
+export default async function createEngine(options) {
+    const module = { HEAPU8: new Uint8Array(0x4000) };
+    for (const run of options.preRun ?? []) run(module);
+    const calls = (globalThis.engineCalls = { buttons: [], paused: [], heap: module.HEAPU8 });
     return {
         _WebInput_SetButtons: (mask) => calls.buttons.push(mask),
         _WebPlatform_SetPaused: (paused) => calls.paused.push(paused),
@@ -35,6 +37,14 @@ test('plays after the ROM, remaps a key, keeps it, and pauses while the sheet is
     await expect(page.locator('#setup')).toBeHidden();
     await expect(page.locator('#canvas')).toBeVisible();
     await page.waitForFunction(() => globalThis.engineCalls);
+
+    // The page wrote each hole's bytes, cut from the ROM, where the table says, before main().
+    for (const [name, [, bytes]] of Object.entries(BLOBS)) {
+        const address = Number.parseInt(name.slice(4), 16);
+        const heap = await page.evaluate(([at, n]) => [...globalThis.engineCalls.heap.slice(at, at + n)],
+            [address, bytes.length]);
+        expect(heap).toEqual([...bytes]);
+    }
 
     await page.keyboard.down('z');
     await expect.poll(() => lastButtons(page)).toBe(1);

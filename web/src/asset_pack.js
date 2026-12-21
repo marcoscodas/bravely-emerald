@@ -1,6 +1,6 @@
 // Builds the game-file pack from the player's ROM with an offset table: each asset is cut out of
 // the ROM by offset and length and checked against its SHA-1. The table holds numbers only (it is
-// made by tools/web/gen_offset_table.py); no game data is part of the site.
+// made with the engine by tools/web/hollow.py); no game data is part of the site.
 // Runs on the page's main thread. Original code for the web build (MIT).
 
 import { ROM_SIZE, sha1Hex } from './rom_check.js';

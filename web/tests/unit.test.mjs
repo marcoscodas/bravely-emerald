@@ -45,7 +45,7 @@ test('fails when the ROM bytes differ from the table', async () => {
     const rom = makeRom();
     const table = makeTable(rom);
     rom[0x100000] ^= 0xff;
-    await assert.rejects(extractAssets(rom, table), /1 game files do not match this ROM, e.g.: graphics\/test\/a.4bpp/);
+    await assert.rejects(extractAssets(rom, table), /1 game files do not match this ROM, e.g.: mem:1000/);
 });
 
 test('validateTable rejects malformed tables', () => {

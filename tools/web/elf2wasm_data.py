@@ -10,6 +10,11 @@ each function's exact signature; those are read from the C side's wasm objects:
 
     elf2wasm_data.py sigs OUT.json C_OBJECT.o...     # function signatures of the C side
     elf2wasm_data.py convert SIGS.json IN.o OUT.s    # one data object
+    elf2wasm_data.py convert SIGS.json IN.o OUT.s --hollow HOLES.json KEY SEED
+
+--hollow (for the songs, which are made from the .mid files) leaves the data out: every byte that
+is not a pointer becomes a hole the browser fills from the player's ROM (tools/web/hollow.py); the
+pointers stay, since they are the engine's own addresses.
 
 Both 32-bit targets lay the data out the same way, so no offset changes.
 Original code for the web build (MIT).
@@ -197,9 +202,66 @@ def read_elf(data: bytes) -> tuple[list[Section], list[Symbol], dict[int, list[t
     return sections, symbols, relocs
 
 
-def convert(sigs: dict[str, str], obj_path: pathlib.Path) -> str:
+MARKER = b"\xb7\xe3\x0d\x1e"  # tools/web/hollow.py MAGIC
+MARKER_SIZE = 8
+
+
+def filler(seed: str, ident: int, size: int) -> bytes:
+    """As tools/web/hollow.py filler: pseudo-random bytes, different for each seed."""
+    out, block = bytearray(), 0
+    while len(out) < size:
+        out += hashlib.sha256(f"{seed}:{ident}:{block}".encode()).digest()
+        block += 1
+    return bytes(out[:size])
+
+
+def hollow_section(body: bytes, rels, key: str, labels: list[tuple[str, int]], seed: str) -> tuple[bytes, dict]:
+    """The section with every non-pointer byte replaced by filler and a marker in its first long
+    run; a section with no run long enough is found by one of its global labels in the link map."""
+    pointer = bytearray(len(body))
+    for offset, _ in rels:
+        pointer[offset:offset + 4] = b"\1\1\1\1"
+    runs, start = [], None
+    for i in range(len(body) + 1):
+        inside = i < len(body) and not pointer[i]
+        if inside and start is None:
+            start = i
+        elif not inside and start is not None:
+            runs.append([start, i - start])
+            start = None
+    marker_at = next((s for s, n in runs if n >= MARKER_SIZE), None)
+    ident = int.from_bytes(hashlib.sha1(body).digest()[:4], "little")  # as hollow.hole_id
+    out = bytearray(filler(seed, ident, len(body)))
+    for offset, _ in rels:
+        out[offset:offset + 4] = body[offset:offset + 4]  # the addend wasm-ld adds to the target
+    hole = {"id": ident, "size": len(body), "source": key, "data": body.hex(), "runs": runs}
+    if marker_at is not None:
+        out[marker_at:marker_at + MARKER_SIZE] = MARKER + struct.pack("<I", ident)
+        hole["marker_at"] = marker_at
+    elif labels:
+        hole["symbol"], hole["symbol_at"] = labels[0]
+    else:
+        sys.exit(f"{key}: no run of {MARKER_SIZE} bytes without pointers and no label to find the hole")
+    return bytes(out), hole
+
+
+def convert(sigs: dict[str, str], obj_path: pathlib.Path, hollow_key: str | None = None,
+            seed: str = "a") -> tuple[str, list]:
     data = obj_path.read_bytes()
     sections, symbols, relocs = read_elf(data)
+    holes = []
+    if hollow_key:
+        data = bytearray(data)
+        for sec in sections:
+            if sec.flags & SHF_ALLOC and sec.kind == SHT_PROGBITS and sec.size > 0:
+                body = bytes(data[sec.offset:sec.offset + sec.size])
+                labels = [(sym.name, sym.value) for sym in symbols if sym.shndx == sec.index
+                          and sym.bind != STB_LOCAL and sym.type not in (STT_SECTION, STT_FILE)]
+                new, hole = hollow_section(body, relocs.get(sec.index, []), f"song:{hollow_key}:{sec.index}",
+                                           labels, seed)
+                data[sec.offset:sec.offset + sec.size] = new
+                holes.append(hole)
+        data = bytes(data)
     tag = re.sub(r"\W", "_", obj_path.stem) + "_" + hashlib.sha1(str(obj_path).encode()).hexdigest()[:8]
     anchor = {sec.index: f"__elfsec_{tag}_{sec.index}" for sec in sections}
     out, functypes = [], set()
@@ -225,7 +287,7 @@ def convert(sigs: dict[str, str], obj_path: pathlib.Path) -> str:
             continue  # an empty section still matters when C refers to its labels (start/end markers)
         out.extend(emit_section(sec, data, symbols, relocs.get(sec.index, []), anchor[sec.index], tag, target))
     header = [f"\t.functype {name} {sigs[name]}" for name in sorted(functypes)]
-    return "\n".join(header + out) + "\n"
+    return "\n".join(header + out) + "\n", holes
 
 
 def label_sizes(labels: list[Symbol], section_size: int) -> dict[str, int]:
@@ -297,9 +359,15 @@ def main() -> None:
             sigs.update(wasm_function_signatures(pathlib.Path(path)))
         pathlib.Path(sys.argv[2]).write_text(json.dumps(sigs, sort_keys=True, indent=0) + "\n")
         print(f"{len(sigs)} function signatures")
-    elif len(sys.argv) == 5 and sys.argv[1] == "convert":
+    elif len(sys.argv) in (5, 9) and sys.argv[1] == "convert" and (len(sys.argv) == 5 or sys.argv[5] == "--hollow"):
         sigs = json.loads(pathlib.Path(sys.argv[2]).read_text())
-        pathlib.Path(sys.argv[4]).write_text(convert(sigs, pathlib.Path(sys.argv[3])))
+        key, seed = (sys.argv[7], sys.argv[8]) if len(sys.argv) == 9 else (None, "a")
+        text, holes = convert(sigs, pathlib.Path(sys.argv[3]), key, seed)
+        pathlib.Path(sys.argv[4]).write_text(text)
+        if key:
+            holes_path = pathlib.Path(sys.argv[6])
+            holes_path.parent.mkdir(parents=True, exist_ok=True)
+            holes_path.write_text(json.dumps(holes, indent=0) + "\n")
     else:
         sys.exit(__doc__)
 

@@ -2,24 +2,33 @@
 # Builds the browser engine: the classic 2D game compiled to WebAssembly with Emscripten.
 #
 #     source ~/emsdk/emsdk_env.sh
-#     tools/web/build_engine.sh            # -> web/engine/pokeemerald.{mjs,wasm}
+#     tools/web/build_engine.sh /path/to/your/emerald.gba
+#
+# Output, all without game data: web/engine/pokeemerald.{mjs,wasm}, the engine with a hole
+# wherever the game's data goes, and web/offsets/emerald.json, the table the page uses to fill the
+# holes from the player's ROM (tools/web/hollow.py). The ROM is read here only to find each hole's
+# bytes in it, and the instrument samples that the downloaded files hold at a higher rate.
 #
 # Needs the game files and host tools in place (tools/fetch_assets.sh, make_tools.mk,
 # vita/assets.mk; tools/macos/build.sh or the Deck/Windows flows do all three), emcc, clang
 # (any clang with the X86 target, to assemble the data for i386) and Python 3.
 #
-# The output contains the game's data: it is for running locally, never for publishing.
-# The published site gets its data from the player's ROM (docs/WEB_BUILD.md).
-#
-# Steps, each redone only when its input is newer than its output:
-#   1. C: cpp -> preproc (charmap strings, INCBIN) -> emcc -c, as the CMake build does.
+# Steps, each redone only when its input is newer than its output. Whatever holds game data is
+# built twice, as variants a and b with two different fillers in the holes (hollow.py):
+#   1. C: cpp -> preproc (charmap strings) -> emcc -c, as the CMake build does. Before preproc,
+#      hollow.py c moves each INCBIN array into a data object of its own, out of the compiler's
+#      sight, and turns any other INCBIN into a hole in place.
 #   2. Data and songs: preproc/cpp -> clang --target=i386 -c (GNU as syntax) -> elf2wasm_data.py
 #      -> emcc -c. Pointers in the data become wasm relocations; C function pointers need each
-#      function's signature, read from step 1's objects.
-#   3. emcc link with SDL2, Asyncify and IDBFS.
+#      function's signature, read from step 1's objects. .incbin becomes a hole (hollow.py asm);
+#      the songs made from .mid files keep only their pointers (elf2wasm_data.py --hollow).
+#   3. emcc link of both variants; hollow.py table checks that they differ only in the holes,
+#      clears the holes and writes the offset table.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+ROM="${1:-}"
+[ -f "$ROM" ] && ROM="$(cd "$(dirname "$ROM")" && pwd)/$(basename "$ROM")"
 cd "$ROOT"
 OUT="${WEB_BUILD_DIR:-build-web}"
 JOBS="${WEB_JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)}"
@@ -30,6 +39,7 @@ GAME_DEFINES="-DNONMATCHING -DPORTABLE -DPLATFORM_SDL2 -DRENDERER_FAST_DRAW -DMO
 LIBC_DEFINES="-D_POSIX_C_SOURCE=200809L"
 
 die() { echo "ERROR: $*" >&2; exit 1; }
+[ -f "$ROM" ] || die "usage: tools/web/build_engine.sh /path/to/your/emerald.gba"
 command -v emcc >/dev/null || die "emcc not found: source emsdk_env.sh first"
 command -v "$HOST_CLANG" >/dev/null || die "clang not found (set WEB_HOST_CLANG)"
 [ -x tools/preproc/preproc ] || die "host tools missing: make -f make_tools.mk"
@@ -37,27 +47,51 @@ command -v "$HOST_CLANG" >/dev/null || die "clang not found (set WEB_HOST_CLANG)
 
 GEN="$OUT/generated"
 OBJ="$OUT/obj"
-mkdir -p "$GEN" "$OBJ"
-export ROOT OUT GEN OBJ GAME_DEFINES LIBC_DEFINES HOST_CLANG PY
+HOLES="$OUT/holes"
+mkdir -p "$GEN" "$OBJ" "$HOLES"
+export ROOT ROM OUT GEN OBJ HOLES GAME_DEFINES LIBC_DEFINES HOST_CLANG PY
 
 newer() { [ ! -e "$2" ] || [ "$1" -nt "$2" ]; }
 export -f newer
 
 # ------------------------------------------------------------------ 1. C
+cc_object() {
+    emcc -c -sUSE_SDL=2 -x c -std=gnu99 -O2 -fno-strict-aliasing -fwrapv -fno-builtin -fcommon -I . -I sound \
+        -iquote include -iquote "$(dirname "$1")" $3 -Wno-implicit-function-declaration \
+        -Wno-error=incompatible-pointer-types -Wno-error=int-conversion -Wno-error=implicit-int \
+        "$2" -o "$4" || { echo "FAILED: $1" >&2; return 1; }
+}
+export -f cc_object
+
 compile_c() {
-    local src="$1" out="$OBJ/${1%.c}" warn="-w"
-    newer "$src" "$out.o" || return 0
+    local src="$1" out="$OBJ/${1%.c}" warn="-w" v
     mkdir -p "$(dirname "$out")"
     case "$src" in src/platform/web/*) warn="-Wall -Wextra -Wno-unused-parameter" ;; esac
-    emcc -E -sUSE_SDL=2 -std=gnu99 -Wno-trigraphs -iquote include -iquote gflib $GAME_DEFINES $LIBC_DEFINES \
-        -include stddef.h "$src" -o "$out.i"
-    tools/preproc/preproc "$out.i" charmap.txt > "$out.pp.c"
-    emcc -c -sUSE_SDL=2 -x c -std=gnu99 -O2 -fno-strict-aliasing -fwrapv -fno-builtin -fcommon -I . -I sound \
-        -iquote include -iquote "$(dirname "$src")" $warn -Wno-implicit-function-declaration \
-        -Wno-error=incompatible-pointer-types -Wno-error=int-conversion -Wno-error=implicit-int \
-        "$out.pp.c" -o "$out.o" || { echo "FAILED: $src" >&2; return 1; }
+    if newer "$src" "$out.i"; then
+        emcc -E -sUSE_SDL=2 -std=gnu99 -Wno-trigraphs -iquote include -iquote gflib $GAME_DEFINES $LIBC_DEFINES \
+            -include stddef.h "$src" -o "$out.i"
+    fi
+    if grep -q 'INCBIN_[US]' "$out.i"; then
+        rm -f "$out.o"
+        for v in a b; do
+            newer "$out.i" "$out.$v.o" || continue
+            "$PY" -I tools/web/hollow.py c "$v" "$out.i" "$src" "$out.$v.i" "$out.$v.data.s" \
+                "$HOLES/c/${src%.c}.json"
+            tools/preproc/preproc "$out.$v.i" charmap.txt > "$out.$v.pp.c"
+            cc_object "$src" "$out.$v.pp.c" "$warn" "$out.$v.o"
+            emcc -c "$out.$v.data.s" -o "$out.$v.data.o" || { echo "FAILED: $src (data, $v)" >&2; return 1; }
+        done
+    elif newer "$out.i" "$out.o"; then
+        rm -f "$out.a.o" "$out.b.o" "$HOLES/c/${src%.c}.json"
+        tools/preproc/preproc "$out.i" charmap.txt > "$out.pp.c"
+        cc_object "$src" "$out.pp.c" "$warn" "$out.o"
+    fi
 }
 export -f compile_c
+
+# The object of variant $2 for build path $1 (without .o): the variant's own, or the shared one.
+variant() { if [ -e "$1.$2.o" ]; then echo "$1.$2.o"; else echo "$1.o"; fi; }
+export -f variant
 
 {
     ls src/*.c
@@ -67,7 +101,6 @@ export -f compile_c
 } > "$OUT/c_sources.txt"
 echo "=== C: $(wc -l < "$OUT/c_sources.txt" | tr -d ' ') files"
 xargs -P "$JOBS" -I{} bash -ec 'compile_c "$@"' _ {} < "$OUT/c_sources.txt"
-sed "s|^\(.*\)\.c$|$OBJ/\1.o|" "$OUT/c_sources.txt" > "$OUT/c_objects.txt"
 
 # ------------------------------------------------------------------ 2. data and songs
 awk '/^[[:space:]]+def_special[[:space:]]/ { printf ".set SPECIAL_%s, %d\n", $2, id++ }' data/specials.inc \
@@ -77,20 +110,38 @@ awk '/^[[:space:]]+def_special[[:space:]]/ { printf ".set SPECIAL_%s, %d\n", $2,
 printf '.set STR_VAR_1, 0x10001\n.set STR_VAR_2, 0x10002\n.set STR_VAR_3, 0x10003\n' > "$GEN/web_asm_prelude.inc"
 
 assemble() {
-    local src="$1" out="$GEN/${1%.s}"
-    newer "$src" "$out.o" || return 0
+    local src="$1" out="$GEN/${1%.s}" v
     mkdir -p "$(dirname "$out")"
-    case "$src" in
-    sound/songs/*)
-        sed -e 's/\.4byte/.long/g;s/\.2byte/.short/g' "$src" > "$out.s" ;;
-    *)
-        { printf '.include "special_ids.inc"\n.include "web_asm_prelude.inc"\n'
-          tools/preproc/preproc "$src" charmap.txt \
-            | "$HOST_CLANG" -E -P -x assembler-with-cpp -I include -DMODERN=1 -DPORTABLE -DUBFIX - \
-            | tools/preproc/preproc -ie "$src" charmap.txt; } > "$out.s" ;;
-    esac
-    "$HOST_CLANG" --target=i386-unknown-linux-gnu -c -I . -I sound -I "$GEN" -o "$out.o" "$out.s" \
-        || { echo "FAILED: $src" >&2; return 1; }
+    if newer "$src" "$out.s"; then
+        case "$src" in
+        sound/songs/*)
+            # GNU as for ARM reads ".align n" as 2^n bytes, for i386 as n bytes: .p2align keeps
+            # the GBA layout, so the songs match the ROM's.
+            sed -E -e 's/\.4byte/.long/g;s/\.2byte/.short/g' \
+                -e 's/^([[:space:]]*)\.align([[:space:]])/\1.p2align\2/' "$src" > "$out.s" ;;
+        *)
+            { printf '.include "special_ids.inc"\n.include "web_asm_prelude.inc"\n'
+              tools/preproc/preproc "$src" charmap.txt \
+                | "$HOST_CLANG" -E -P -x assembler-with-cpp -I include -DMODERN=1 -DPORTABLE -DUBFIX - \
+                | tools/preproc/preproc -ie "$src" charmap.txt; } > "$out.s.tmp"
+            if [ "$src" = data/sound_data.s ]; then
+                "$PY" -I tools/web/hollow.py rom-samples "$ROM" "$out.s.tmp" "$OUT/rom_samples"
+            fi
+            mv "$out.s.tmp" "$out.s" ;;
+        esac
+    fi
+    if grep -q '\.incbin' "$out.s"; then
+        rm -f "$out.o"
+        for v in a b; do
+            newer "$out.s" "$out.$v.o" || continue
+            "$PY" -I tools/web/hollow.py asm "$v" "$out.s" "$src" "$out.$v.s" "$HOLES/s/${src%.s}.json"
+            "$HOST_CLANG" --target=i386-unknown-linux-gnu -c -I . -I sound -I "$GEN" -o "$out.$v.o" "$out.$v.s" \
+                || { echo "FAILED: $src ($v)" >&2; return 1; }
+        done
+    elif newer "$out.s" "$out.o"; then
+        "$HOST_CLANG" --target=i386-unknown-linux-gnu -c -I . -I sound -I "$GEN" -o "$out.o" "$out.s" \
+            || { echo "FAILED: $src" >&2; return 1; }
+    fi
 }
 export -f assemble
 
@@ -99,29 +150,65 @@ echo "=== Data and songs: $(wc -l < "$OUT/asm_sources.txt" | tr -d ' ') files"
 xargs -P "$JOBS" -I{} bash -ec 'assemble "$@"' _ {} < "$OUT/asm_sources.txt"
 
 echo "=== Function signatures of the C side"
-"$PY" -I tools/web/elf2wasm_data.py sigs "$OUT/sigs.json" $(cat "$OUT/c_objects.txt")
+"$PY" -I tools/web/elf2wasm_data.py sigs "$OUT/sigs.json" \
+    $(sed 's/\.c$//' "$OUT/c_sources.txt" | while read -r s; do variant "$OBJ/$s" a; done)
 
 to_wasm() {
-    local elf="$GEN/${1%.s}.o" out="$GEN/${1%.s}.wasm"
-    newer "$elf" "$out.o" || newer "$OUT/sigs.json" "$out.o" || return 0
-    "$PY" -I tools/web/elf2wasm_data.py convert "$OUT/sigs.json" "$elf" "$out.s"
-    emcc -c "$out.s" -o "$out.o" || { echo "FAILED: $1" >&2; return 1; }
+    local base="$GEN/${1%.s}" v elf out
+    for v in a b; do
+        case "$1" in
+        sound/songs/midi/*)
+            # Every byte of these songs comes from the downloaded .mid files: all but the pointers
+            # become a hole.
+            elf="$base.o" out="$base.$v.wasm"
+            newer "$elf" "$out.o" || newer "$OUT/sigs.json" "$out.o" || continue
+            "$PY" -I tools/web/elf2wasm_data.py convert "$OUT/sigs.json" "$elf" "$out.s" \
+                --hollow "$HOLES/songs/${1%.s}.json" "$1" "$v" ;;
+        *)
+            elf="$(variant "$base" "$v")" out="${elf%.o}.wasm"
+            newer "$elf" "$out.o" || newer "$OUT/sigs.json" "$out.o" || continue
+            "$PY" -I tools/web/elf2wasm_data.py convert "$OUT/sigs.json" "$elf" "$out.s" ;;
+        esac
+        emcc -c "$out.s" -o "$out.o" || { echo "FAILED: $1 ($v)" >&2; return 1; }
+    done
 }
 export -f to_wasm
 xargs -P "$JOBS" -I{} bash -ec 'to_wasm "$@"' _ {} < "$OUT/asm_sources.txt"
-sed "s|^\(.*\)\.s$|$GEN/\1.wasm.o|" "$OUT/asm_sources.txt" > "$OUT/asm_objects.txt"
+
+for v in a b; do
+    { sed 's/\.c$//' "$OUT/c_sources.txt" | while read -r s; do
+          variant "$OBJ/$s" "$v"
+          [ ! -e "$OBJ/$s.$v.data.o" ] || echo "$OBJ/$s.$v.data.o"
+      done
+      sed 's/\.s$//' "$OUT/asm_sources.txt" | while read -r s; do
+          case "$s" in
+          sound/songs/midi/*) echo "$GEN/$s.$v.wasm.o" ;;
+          *) o="$(variant "$GEN/$s" "$v")"; echo "${o%.o}.wasm.o" ;;
+          esac
+      done; } > "$OUT/link.$v.rsp"
+done
 
 # ------------------------------------------------------------------ 3. link
-echo "=== Linking"
-cat "$OUT/c_objects.txt" "$OUT/asm_objects.txt" > "$OUT/link.rsp"
 ENGINE_DIR="${WEB_ENGINE_DIR:-web/engine}"
-mkdir -p "$ENGINE_DIR"
-# An ES module the page imports (web/src/main.js): no Emscripten shell page, nothing printed.
-emcc -O2 @"$OUT/link.rsp" -o "$ENGINE_DIR/pokeemerald.mjs" \
-    -sUSE_SDL=2 -sASYNCIFY -sASYNCIFY_STACK_SIZE=262144 -sSTACK_SIZE=4MB \
-    -sINITIAL_MEMORY=128MB -sALLOW_MEMORY_GROWTH -sFORCE_FILESYSTEM -lidbfs.js \
-    -sMODULARIZE -sEXPORT_ES6 -sEXPORT_NAME=createEngine -sENVIRONMENT=web \
-    -sEXPORTED_FUNCTIONS=_main,_WebInput_SetButtons,_WebPlatform_SetPaused \
-    -Wl,--fatal-warnings --pre-js src/platform/web/web_pre.js
-ls -la "$ENGINE_DIR"
+TABLE="${WEB_TABLE:-web/offsets/emerald.json}"
+# An ES module the page imports (web/src/main.js): no Emscripten shell page, nothing printed. The
+# page fills the holes from preRun, so it needs HEAPU8.
+for v in a b; do
+    echo "=== Linking variant $v"
+    mkdir -p "$OUT/$v"
+    emcc -O2 @"$OUT/link.$v.rsp" -o "$OUT/$v/pokeemerald.mjs" -Wl,--Map="$OUT/$v/link.map" \
+        -sUSE_SDL=2 -sASYNCIFY -sASYNCIFY_STACK_SIZE=262144 -sSTACK_SIZE=4MB \
+        -sINITIAL_MEMORY=128MB -sALLOW_MEMORY_GROWTH -sFORCE_FILESYSTEM -lidbfs.js \
+        -sMODULARIZE -sEXPORT_ES6 -sEXPORT_NAME=createEngine -sENVIRONMENT=web \
+        -sEXPORTED_FUNCTIONS=_main,_WebInput_SetButtons,_WebPlatform_SetPaused \
+        -sEXPORTED_RUNTIME_METHODS=HEAPU8 \
+        -Wl,--fatal-warnings --pre-js src/platform/web/web_pre.js
+done
+
+echo "=== Checking the holes and finding their bytes in the ROM"
+mkdir -p "$ENGINE_DIR" "$(dirname "$TABLE")"
+"$PY" -I tools/web/hollow.py table "$OUT/a/pokeemerald.wasm" "$OUT/a/link.map" \
+    "$OUT/b/pokeemerald.wasm" "$OUT/b/link.map" "$ROM" "$HOLES" "$ENGINE_DIR/pokeemerald.wasm" "$TABLE"
+cp "$OUT/a/pokeemerald.mjs" "$ENGINE_DIR/pokeemerald.mjs"
+ls -la "$ENGINE_DIR" "$TABLE"
 echo "=== Done: cd web && node tests/serve.mjs 8765, then open http://127.0.0.1:8765/"

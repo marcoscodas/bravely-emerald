@@ -1,57 +1,59 @@
 # Web build
 
 Work in progress, proposed in [issue #19](https://github.com/marcoscodas/bravely-emerald/issues/19): Bravely
-Emerald in a desktop browser, served from GitHub Pages. This first part is the **ROM gate**: the page
-that asks for the player's dump once, cuts the game files out of it, and keeps them in the browser. The
-WebAssembly engine that uses those files comes next.
+Emerald in a desktop browser, served from GitHub Pages. For now it runs the classic 2D game (the GBA
+picture); the HD-2D layer (voxel world, native UI) is not part of it yet, and
+`src/platform/web/web_hooks.c` answers its hooks with "off".
 
 ## No game data on the site
 
-The site is `web/index.html`, `web/style.css`, `web/src/` and `web/offsets/emerald.json`. The offset
-table holds only numbers: for each converted game file, its path, offset and length in the ROM, and its
-SHA-1. The browser reads the player's ROM, checks it as `tools/fetch_assets.sh` does (size, title, game
-code, header checksum, SHA-1), cuts each file out, checks its SHA-1, and stores the result in IndexedDB.
-The ROM itself is not stored, and the page loads nothing from other origins (see the
-Content-Security-Policy in `index.html`).
+The site is `web/index.html`, `web/style.css`, `web/src/`, the engine in `web/engine/` and the offset
+table `web/offsets/emerald.json`. None of them holds game data:
 
-## Making the offset table
+- **The engine has holes.** Every byte the game takes from its data files (INCBIN in C, `.incbin` in
+  the data `.s` files, and the songs made from the `.mid` files) is in the ROM as is, because the
+  decompilation rebuilds the original ROM. So `tools/web/build_engine.sh` compiles the engine with a
+  hole of the same size in each of those places, and `tools/web/hollow.py` clears the holes.
+- **The table holds only numbers.** For each hole: its address in the engine's memory (named
+  `mem:<hex>`), the offset and length of its bytes in the ROM, and their SHA-1.
+- **The browser fills the holes.** The page asks for the player's ROM once (a `.gba`, or the `.zip` it
+  came in), checks it as `tools/fetch_assets.sh` does (size, title, game code, header checksum, SHA-1),
+  cuts out each hole's bytes, checks their SHA-1 and keeps them in IndexedDB. At start-up it writes
+  them into the engine's memory before `main()` runs. The ROM itself is not stored, and the page loads
+  nothing from other origins (see the Content-Security-Policy in `index.html`).
 
-With your own dump, after the game files are in place (`tools/fetch_assets.sh`, then
-`make -f vita/assets.mk`):
+Two details make the holes safe:
+
+- **The compiler never sees the data.** Each whole INCBIN array becomes an `extern` declaration, and
+  its bytes go into a data object of their own. Otherwise the compiler copies data into the code:
+  `SetPartySlotTilemap` unrolls its loop and stores the tilemap's values as constants.
+- **The build checks it.** The engine is built twice, with two different pseudo-random fillers in the
+  holes. `hollow.py table` stops unless both builds have the same code and the same memory outside
+  the holes. Random fillers rather than zeros keep the compiler from treating holes as a special
+  case.
+
+The downloaded instrument samples are partly re-recorded at a higher rate, so they are not in the ROM.
+The web engine plays the ROM's own samples instead: `hollow.py rom-samples` finds each one where the
+ROM lays it out, after the sample before it, and checks that the chain lands on the next sample that
+is found as is. The songs keep the GBA alignment (`.p2align`), so their bytes match the ROM's.
+
+## Building the engine and the table
+
+With your own dump, after the game files and host tools are in place (`tools/fetch_assets.sh`, which
+also runs `make_tools.mk` and `vita/assets.mk`):
 
 ```sh
-python3 tools/web/gen_offset_table.py --rom /path/to/emerald.gba --out web/offsets/emerald.json
+source ~/emsdk/emsdk_env.sh                   # Emscripten (tested with 7.0.5)
+tools/web/build_engine.sh /path/to/emerald.gba
+cd web && node tests/serve.mjs 8765           # open http://127.0.0.1:8765/
 ```
 
-It prints how many converted files it found in the ROM, and lists on stderr the ones that are not in it
-byte for byte (for example the songs, which the ROM holds compiled, with GBA pointers in them).
-Without a table the page says it cannot read a ROM yet.
+The ROM is read only to find each hole's bytes in it and to take the instrument samples. The script
+writes `web/engine/pokeemerald.mjs`, `web/engine/pokeemerald.wasm` and `web/offsets/emerald.json`
+(git-ignored for now). They belong together: a new build gives a new table, and the page then asks for
+the ROM again. Without them the page says it cannot read a ROM yet, or that the engine is not built.
 
-## Running it locally
-
-```sh
-cd web
-node tests/serve.mjs 8765      # then open http://127.0.0.1:8765/
-```
-
-## The engine (classic 2D, local only for now)
-
-`tools/web/build_engine.sh` compiles the game to WebAssembly with Emscripten and runs the classic GBA
-picture in a canvas: intro, title screen and menus run at 60 FPS. The HD-2D layer (voxel world, native
-UI) is not part of it yet; `src/platform/web/web_hooks.c` answers its hooks with "off".
-
-**Its output contains the game data, so it is for your own machine only. Do not publish it.** The
-published build will take the data from the player's ROM through the offset table above.
-
-```sh
-source ~/emsdk/emsdk_env.sh        # Emscripten (tested with 7.0.5)
-tools/web/build_engine.sh          # needs the game files and host tools from BUILD.md steps 0-2
-cd web && node tests/serve.mjs 8765   # open http://127.0.0.1:8765/
-```
-
-The script writes `web/engine/pokeemerald.mjs` and `pokeemerald.wasm` (git-ignored). The page starts
-the engine only once the game files from the ROM are in place, so the first visit still asks for the
-ROM. Without `web/engine/` the page says the engine is not built yet.
+## Playing
 
 The play screen shows the game and two buttons that hide when the pointer is still: Controls (also
 Esc) and Full Screen. Controls is a sheet that maps the ten GBA buttons to keys and to controller
@@ -87,14 +89,18 @@ How it is put together:
 cd web
 npm ci
 npm test                                          # ROM check and extraction (node:test)
-python3 -I -m unittest discover -s ../tools/web   # offset table generator
+python3 -I -m unittest discover -s ../tools/web   # holes, offset table, data converter
 npx playwright install chromium && npm run test:e2e  # the whole flow in headless Chromium
 ```
 
-The tests use a synthetic 16 MB file with a made-up header and made-up blobs, never a real ROM.
+The tests use a synthetic 16 MB file with a made-up header and made-up blobs, and made-up wasm
+modules, never a real ROM.
 
 ## Deploying
 
 `.github/workflows/web.yml` runs the tests on every change to `web/` or `tools/web/`. The deploy to
 GitHub Pages is manual (Actions → Web → Run workflow) and needs Pages set to "GitHub Actions" in the
 repository settings.
+
+The workflow cannot build the engine and its table: that needs a ROM, which CI does not have. Until they
+are built with a ROM and published with the site, the deployed page says it cannot read a ROM yet.

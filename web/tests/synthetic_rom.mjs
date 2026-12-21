@@ -6,11 +6,14 @@ import { crc32, deflateRawSync } from 'node:zlib';
 
 export const ROM_SIZE = 16 * 1024 * 1024;
 
-/** Made-up blobs placed in the synthetic ROM: path -> [offset, bytes]. */
+/**
+ * Made-up blobs placed in the synthetic ROM, named as the engine's offset table names its holes
+ * ("mem:<hex address in the engine's memory>"): name -> [ROM offset, bytes].
+ */
 export const BLOBS = {
-    'graphics/test/a.4bpp': [0x100000, Uint8Array.from({ length: 64 }, (_, i) => i + 1)],
-    'graphics/test/a.gbapal': [0x200000, Uint8Array.from({ length: 32 }, (_, i) => 255 - i)],
-    'data/test/layout.bin': [0x300004, Uint8Array.from({ length: 128 }, (_, i) => (i * 7) & 0xff)],
+    'mem:1000': [0x100000, Uint8Array.from({ length: 64 }, (_, i) => i + 1)],
+    'mem:2040': [0x200000, Uint8Array.from({ length: 32 }, (_, i) => 255 - i)],
+    'mem:3004': [0x300004, Uint8Array.from({ length: 128 }, (_, i) => (i * 7) & 0xff)],
 };
 
 export function sha1(bytes) {
@@ -36,7 +39,7 @@ export function makeRom({ title = 'POKEMON EMER', code = 'BPEE', breakChecksum =
     return rom;
 }
 
-/** The offset table tools/web/gen_offset_table.py would write for makeRom(). */
+/** The offset table tools/web/hollow.py table would write for makeRom(). */
 export function makeTable(rom) {
     return {
         format: 1,

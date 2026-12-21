@@ -49,7 +49,7 @@ class ConvertTest(unittest.TestCase):
         self.obj = tmp / "data.o"
         subprocess.run(["clang", "--target=i386-unknown-linux-gnu", "-c", str(tmp / "data.s"),
                         "-o", str(self.obj)], check=True)
-        self.out = conv.convert({"ExternalFunc": "(i32) -> ()"}, self.obj)
+        self.out, _ = conv.convert({"ExternalFunc": "(i32) -> ()"}, self.obj)
 
     def tearDown(self):
         self.tmp.cleanup()
@@ -76,3 +76,27 @@ class ConvertTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class HollowSongTest(unittest.TestCase):
+    """--hollow: a song keeps only its pointers; the rest is filler and a marker to find it by."""
+
+    BODY = bytes(range(1, 41))
+    RELS = [(16, 0)]
+
+    def test_keeps_the_pointers_and_marks_the_first_long_run(self):
+        out, hole = conv.hollow_section(self.BODY, self.RELS, "song:x.s:1", [], "a")
+        self.assertEqual(hole["runs"], [[0, 16], [20, 20]])
+        self.assertEqual(hole["marker_at"], 0)
+        self.assertEqual(out[:4], conv.MARKER)
+        self.assertEqual(out[16:20], self.BODY[16:20])  # the pointer's addend stays for wasm-ld
+        self.assertNotIn(self.BODY[20:36], out)
+        other, _ = conv.hollow_section(self.BODY, self.RELS, "song:x.s:1", [], "b")
+        self.assertEqual(other[:8], out[:8])
+        self.assertNotEqual(other[20:], out[20:])
+
+    def test_a_song_too_short_for_a_marker_is_found_by_its_label(self):
+        body = b"\0\0\0\x28" + b"\0\0\0\0"
+        _, hole = conv.hollow_section(body, [(4, 0)], "song:dummy.s:3", [("mus_dummy", 0)], "a")
+        self.assertEqual((hole["symbol"], hole["symbol_at"]), ("mus_dummy", 0))
+        self.assertNotIn("marker_at", hole)
