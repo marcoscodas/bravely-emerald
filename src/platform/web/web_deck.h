@@ -19,6 +19,10 @@ bool WebFiber_InGame(void);
 uint32_t WebInput_VitaButtons(void);
 bool WebPlatform_IsPaused(void);
 double WebPlatform_GetSpeed(void);
+/** The share of the screen's resolution the 3D scene is drawn at, in percent (the page's
+ *  Resolution setting): 100 draws as many pixels as the screen shows, less trades sharpness for
+ *  speed on phones. */
+int32_t WebPlatform_GetRenderScale(void);
 
 /** Main loop, after it drew: gives the browser the frame and waits for its next display refresh.
  *  The Deck's loop never returns to anyone; a page that is not returned to shows nothing. */

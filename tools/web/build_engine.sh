@@ -313,7 +313,10 @@ TABLE="${WEB_TABLE:-web/offsets/emerald$LANG_SUFFIX.json}"
 # (every script special as u16 (*)(void), callnative targets, casts in C). The GBA does not mind;
 # WebAssembly traps on any indirect call whose signature differs, so these calls are adapted.
 LINK_3D=""
+EXPORTS_3D=""
 if [ "$WEB_3D" = 1 ]; then
+    # The 3D scene's resolution, from the page's Resolution setting (web_deck.c).
+    EXPORTS_3D=",_WebPlatform_SetRenderScale"
     # The voxel and UI files the Deck build ships next to the game (assets/voxel, assets/ui): made
     # by this project, so they can be served. followers/ and ui2/ hold Nintendo's sprites and stay
     # out; the game runs without them, as on the Deck.
@@ -330,7 +333,7 @@ for v in a b; do
         -sUSE_SDL=2 -sASYNCIFY -sASYNCIFY_STACK_SIZE=262144 -sSTACK_SIZE=4MB -sEMULATE_FUNCTION_POINTER_CASTS \
         -sINITIAL_MEMORY=128MB -sALLOW_MEMORY_GROWTH -sFORCE_FILESYSTEM -lidbfs.js \
         -sMODULARIZE -sEXPORT_ES6 -sEXPORT_NAME=createEngine -sENVIRONMENT=web \
-        -sEXPORTED_FUNCTIONS=_main,_WebInput_SetButtons,_WebPlatform_SetPaused,_WebPlatform_SetSpeed,_WebState_HeapTop,_WebState_Reserve,_WebState_BeforeRestore,_WebState_AfterRestore,_malloc \
+        -sEXPORTED_FUNCTIONS=_main,_WebInput_SetButtons,_WebPlatform_SetPaused,_WebPlatform_SetSpeed,_WebState_HeapTop,_WebState_Reserve,_WebState_BeforeRestore,_WebState_AfterRestore,_malloc$EXPORTS_3D \
         -sEXPORTED_RUNTIME_METHODS=HEAPU8,FS \
         $LINK_3D -Wl,--fatal-warnings --pre-js src/platform/web/web_pre.js
 done

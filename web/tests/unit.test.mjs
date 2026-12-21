@@ -12,6 +12,7 @@ import {
     maskFromPad, padLabel, rebind, saveBindings, saveSpeeds,
 } from '../src/input.js';
 import { controlsVisible, DEFAULT_LAYOUT, dpadMask, isMobile, loadLayout, saveLayout } from '../src/touch.js';
+import { loadRenderScale, renderScaleLabel, saveRenderScale } from '../src/render_scale.js';
 import { isZip, romFromZip } from '../src/rom_zip.js';
 import { checkSaveFile, listSaves, SAVE_SIZE, saveSlots } from '../src/saves.js';
 import {
@@ -384,4 +385,16 @@ test('Fast Forward music: each bar keeps to its chord, loops, and brings the lea
     assert.equal(barNotes(0).filter((n) => n.voice === 'lead').length, 0);
     assert.ok(barNotes(4).some((n) => n.voice === 'lead'));
     assert.deepEqual(barNotes(5).filter((n) => n.voice !== 'arp'), barNotes(9).filter((n) => n.voice !== 'arp'));
+});
+
+test('3D Resolution: Screen by default, keeps a choice, ignores anything else', () => {
+    const store = new Map();
+    const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
+    assert.equal(loadRenderScale(storage), 100);
+    saveRenderScale(50, storage);
+    assert.equal(loadRenderScale(storage), 50);
+    storage.setItem('bravely-emerald.render-scale.v1', '33');
+    assert.equal(loadRenderScale(storage), 100);
+    assert.equal(renderScaleLabel(100), 'Screen');
+    assert.equal(renderScaleLabel(75), '75%');
 });

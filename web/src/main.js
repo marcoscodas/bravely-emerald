@@ -18,6 +18,7 @@ import {
 } from './quick_state.js';
 import { QuickMenu } from './quick_menu.js';
 import { FastMusic } from './fast_music.js';
+import { loadRenderScale, saveRenderScale } from './render_scale.js';
 import {
     applySamples, clearSamples, downloadSamples, hasAll, musicChoice, offeredSamples, setMusicChoice,
     storedSamples,
@@ -238,6 +239,7 @@ async function startGame(pack, { tableId, engine: engineUrl, table }, notice = n
         applySpeed();
     };
     let speeds = loadSpeeds();
+    let renderScale = loadRenderScale();
     let fastHeld = false;
     // Above 1x the game's own sound stops; the page plays its Fast Forward music instead.
     const fastMusic = new FastMusic();
@@ -332,6 +334,16 @@ async function startGame(pack, { tableId, engine: engineUrl, table }, notice = n
                 stored.clear();
             },
             restart: () => location.reload(),
+        },
+        graphics: {
+            // Phones only: a computer draws the full picture.
+            available: () => isMobile() && typeof engine?._WebPlatform_SetRenderScale === 'function',
+            scale: () => renderScale,
+            setScale: (scale) => {
+                renderScale = scale;
+                saveRenderScale(scale);
+                engine._WebPlatform_SetRenderScale(scale);
+            },
         },
         savedGames: {
             available: () => Boolean(engine?.FS),
@@ -453,6 +465,7 @@ async function startGame(pack, { tableId, engine: engineUrl, table }, notice = n
         toast(notice);
     }
     engine._WebPlatform_SetPaused(paused.size > 0 ? 1 : 0);
+    engine._WebPlatform_SetRenderScale?.(renderScale);
     engine._WebInput_SetButtons(Math.max(input.mask, 0));
     applySpeed();
 }

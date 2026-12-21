@@ -9,6 +9,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef PLATFORM_WEB
+#include "../web/web_deck.h"
+#endif
 
 // ---- Presets (Decision 2: Medium "faithful plus", High stronger). Starting values, tuned in Task 5.
 typedef struct
@@ -849,6 +852,10 @@ void DeckPost_Shutdown(void)
     DeckSunShadow_Shutdown();
 }
 
+#ifdef PLATFORM_WEB
+#define WEB_MIN_SCENE_W 240   // the GBA's own width: below it the picture loses whole pixels
+#endif
+
 // Scene width by voxel_res: OFF and LOW 960, MEDIUM 1120, HIGH 1280 (AUTO follows voxel_quality); height keeps 960:544, even.
 static void WantedSize(int *w, int *h)
 {
@@ -856,6 +863,21 @@ static void WantedSize(int *w, int *h)
     const int lvl = DeckLevel(FAST_EXTRA_VOXEL_RES);
 
     *w = lvl < 0 ? DECK_BASE_W : kWidth[lvl];
+#ifdef PLATFORM_WEB
+    {
+        // In a browser the screen is often smaller than the scene (a phone shows about 730 pixels
+        // across): drawing more pixels than it shows costs the GPU and adds nothing. Then the
+        // page's Resolution setting takes its share of that.
+        int winW = 0, winH = 0;
+        SDL_GL_GetDrawableSize(DeckVideo_GetWindow(), &winW, &winH);
+        const int shown = winH * DECK_BASE_W / DECK_BASE_H < winW ? winH * DECK_BASE_W / DECK_BASE_H : winW;
+        if (shown > 0 && shown < *w)
+            *w = shown;
+        *w = (*w * WebPlatform_GetRenderScale() / 100) & ~1;
+        if (*w < WEB_MIN_SCENE_W)
+            *w = WEB_MIN_SCENE_W;
+    }
+#endif
     *h = (((*w * DECK_BASE_H + DECK_BASE_W - 1) / DECK_BASE_W) + 1) & ~1;
 }
 

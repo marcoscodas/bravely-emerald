@@ -139,6 +139,11 @@ game pauses while the sheet is open or the tab is hidden.
   its menus take taps as they take mouse clicks; a held finger opens no context menu (on Android
   that would vibrate). On a phone the first touch on the game enters full screen, which hides the
   browser's address bar.
+- **Graphics (HD-2D, phones).** The 3D scene is never drawn with more pixels than the screen shows
+  (a phone shows about 730 across, where the scene would be 1120 or more); the page's 3D Resolution
+  (Screen, 75%, 50%) takes a share of that for a smoother game and a softer picture. The UI keeps
+  the screen's resolution (`deck_post.c`, `WebPlatform_SetRenderScale`). The game's own Effects
+  Preset (World, Effects) lowers the effects.
 - **Sound.** The browser plays the game's audio queue from the main thread, the same one that runs
   and draws the game, so a slow frame on a phone could run it dry and click. The queue keeps a
   cushion of about five frames, taken in 2048-sample blocks, and at 1x the frame clock leans up to

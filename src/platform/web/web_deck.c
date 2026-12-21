@@ -116,6 +116,24 @@ EMSCRIPTEN_KEEPALIVE void WebPlatform_SetSpeed(double speed)
     sSpeed = speed;
 }
 
+#define WEB_MIN_RENDER_SCALE 25
+static int32_t sRenderScale = 100;
+
+/** @brief Sets the 3D scene's resolution as a percentage of the screen's (25..100). */
+EMSCRIPTEN_KEEPALIVE void WebPlatform_SetRenderScale(int32_t percent)
+{
+    if (percent < WEB_MIN_RENDER_SCALE)
+        percent = WEB_MIN_RENDER_SCALE;
+    if (percent > 100)
+        percent = 100;
+    sRenderScale = percent;
+}
+
+int32_t WebPlatform_GetRenderScale(void)
+{
+    return sRenderScale;
+}
+
 bool WebPlatform_IsPaused(void)
 {
     return sPaused;

@@ -3,6 +3,7 @@
 // and the higher-quality instruments. Settings apply on Done and are dropped on Cancel; downloads and imports happen at once.
 // Runs on the page's main thread. Original code for the web build (MIT).
 
+import { DEFAULT_RENDER_SCALE, RENDER_SCALES, renderScaleLabel } from './render_scale.js';
 import {
     BINDABLE, DEFAULT_BINDINGS, FAST_SPEEDS, GAME_SPEEDS, keyLabel, padLabel, rebind, saveBindings,
     saveSpeeds, speedLabel,
@@ -69,12 +70,28 @@ export class ControlsSheet {
      *     download, import
      * @param {object} [options.music] the higher-quality instruments (main.js): size, stored,
      *     download, remove, restart
+     * @param {object} [options.graphics] the 3D Resolution (main.js): available, scale, setScale
      */
     constructor({
         input, onOpenChange, onRemoveFiles, speeds, onSpeeds, touch = null, savedGames = null, quickSave = null,
-        music = null,
+        music = null, graphics = null,
     }) {
         this.music = music;
+        this.graphics = graphics;
+        this.graphicsGroup = document.getElementById('graphics-group');
+        this.scaleDraft = graphics?.scale() ?? DEFAULT_RENDER_SCALE;
+        this.scaleButtons = RENDER_SCALES.map((scale) => {
+            const button = document.createElement('button');
+            button.type = 'button';
+            button.dataset.scale = String(scale);
+            button.textContent = renderScaleLabel(scale);
+            button.addEventListener('click', () => {
+                this.scaleDraft = scale;
+                this.render();
+            });
+            return button;
+        });
+        document.getElementById('render-scale').replaceChildren(...this.scaleButtons);
         this.musicGroup = document.getElementById('music-group');
         this.musicRow = document.getElementById('music-row');
         this.musicNote = document.getElementById('music-note');
@@ -189,6 +206,8 @@ export class ControlsSheet {
         }
         this.draft = { keyboard: { ...this.input.bindings.keyboard }, gamepad: { ...this.input.bindings.gamepad } };
         this.speedDraft = { ...this.speeds };
+        this.scaleDraft = this.graphics?.scale() ?? DEFAULT_RENDER_SCALE;
+        this.graphicsGroup.hidden = !this.graphics?.available();
         this.touchDraft = { visible: this.touch?.visible ?? false, restore: false };
         this.device = this.input.pad() ? 'gamepad' : this.touch?.visible ? 'touch' : 'keyboard';
         this.quickDraft = this.quickSave?.enabled() ?? false;
@@ -213,6 +232,9 @@ export class ControlsSheet {
             this.speeds = { ...this.speedDraft };
             saveSpeeds(this.speeds);
             this.onSpeeds(this.speeds);
+            if (this.graphics?.available()) {
+                this.graphics.setScale(this.scaleDraft);
+            }
             if (this.touch) {
                 const { visible, restore } = this.touchDraft;
                 this.touch.apply({ visible: visible ?? this.touch.defaultVisible, restore });
@@ -236,6 +258,9 @@ export class ControlsSheet {
     render() {
         for (const segment of this.segments) {
             segment.setAttribute('aria-pressed', String(segment.dataset.device === this.device));
+        }
+        for (const button of this.scaleButtons) {
+            button.setAttribute('aria-pressed', String(Number(button.dataset.scale) === this.scaleDraft));
         }
         for (const [key, buttons] of Object.entries(this.speedRows)) {
             for (const button of buttons) {
