@@ -69,3 +69,19 @@ export async function loadPack(tableId) {
 export function clearPack() {
     return withStore('readwrite', (store) => store.delete(PACK_KEY));
 }
+
+/**
+ * After a new version of the site, drops a stored pack that no build can use any more: its holes
+ * are addresses in an engine that is gone, so it could only be filled into the wrong places. The
+ * game's saves, quick saves and downloaded instruments are kept elsewhere and stay.
+ * @param {string[]} tableIds the SHA-1s of the offset tables this version serves
+ * @returns {Promise<boolean>} whether a stale pack was dropped
+ */
+export async function forgetStalePack(tableIds) {
+    const record = await withStore('readonly', (store) => store.get(PACK_KEY));
+    if (!record || tableIds.includes(record.tableId)) {
+        return false;
+    }
+    await clearPack();
+    return true;
+}

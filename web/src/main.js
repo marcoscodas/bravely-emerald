@@ -7,7 +7,7 @@
 import { checkEmeraldHeader, sha1Hex } from './rom_check.js';
 import { isZip, romFromZip } from './rom_zip.js';
 import { extractAssets, validateTable } from './asset_pack.js';
-import { clearPack, loadPack, requestPersistence, savePack } from './pack_store.js';
+import { clearPack, forgetStalePack, loadPack, requestPersistence, savePack } from './pack_store.js';
 import { currentSpeed, Input, loadSpeeds } from './input.js';
 import { ControlsSheet } from './settings.js';
 import { hasTouchScreen, isMobile, TouchControls } from './touch.js';
@@ -34,6 +34,18 @@ const BUILDS = [
 const TOOLBAR_IDLE_MS = 2500;
 const TOAST_MS = 2000;
 const MEMORY_PREFIX = 'mem:';
+
+/**
+ * An engine file's address with the engine's version in it. The browser keeps the engine for a
+ * while (GitHub Pages lets it for 10 minutes) but always fetches the offset table afresh; after a
+ * deploy it could fill a new table's holes into the old engine, which then crashes ("table index
+ * is out of bounds"). With the version in the address, a new engine is a new file.
+ * @param {string} url
+ * @param {string | undefined} version the table's engine_sha1
+ */
+function versioned(url, version) {
+    return version ? `${url}${url.includes('?') ? '&' : '?'}v=${version}` : url;
+}
 
 /**
  * Writes the game's data into the engine's memory before main() runs: the engine is built with a
@@ -206,7 +218,7 @@ async function startGame(pack, { tableId, engine: engineUrl, table }, notice = n
     show('loading', 'Starting the game…');
     let createEngine;
     try {
-        ({ default: createEngine } = await import(engineUrl));
+        ({ default: createEngine } = await import(versioned(engineUrl, table.engine_sha1)));
     } catch {
         ui.readyDetail.textContent = `${pack.assets.size} game files from your ROM (${pack.romCode}) are saved in this browser.`;
         show('ready', 'The game engine isn’t built yet. See docs/WEB_BUILD.md to build it.');
@@ -417,7 +429,7 @@ async function startGame(pack, { tableId, engine: engineUrl, table }, notice = n
         canvas: ui.canvas,
         // Files the engine fetches next to itself (the 3D build's pokeemerald.data), found from
         // the engine's folder rather than the page's.
-        locateFile: (path) => new URL(path, new URL(engineUrl, import.meta.url)).href,
+        locateFile: (path) => versioned(new URL(path, new URL(engineUrl, import.meta.url)).href, table.engine_sha1),
         print: () => {},
         printErr: () => {},
         preRun: [(module) => {
@@ -483,6 +495,8 @@ async function start() {
         show('no-table', 'This build has no offset table yet, so it can’t read a ROM. See docs/WEB_BUILD.md.');
         return;
     }
+    // A pack from an earlier version of the site fits no engine served now: drop it (saves stay).
+    await forgetStalePack(builds.map((build) => build.tableId));
     // The stored pack names the build it was made for: the dump the player chose last.
     for (const build of builds) {
         const pack = await loadPack(build.tableId);

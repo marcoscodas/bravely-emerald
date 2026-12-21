@@ -91,3 +91,50 @@ test('picks the build that fits the dump: the Spanish one for BPES', async ({ pa
     await page.locator('#rom-input').setInputFiles({ ...romFile, buffer: Buffer.from(makeRom({ code: 'BPEF' })) });
     await expect(status).toContainText('isn’t one this site supports: synthetic test ROM, synthetic Spanish ROM');
 });
+
+test('after a new version: asks for the engine by its version and drops the old pack, keeping saves', async ({ page }) => {
+    let served = { ...table, engine_sha1: 'aaaa' };
+    await page.unroute('**/offsets/emerald.json');
+    await page.route('**/offsets/emerald.json', (route) => route.fulfill({ json: served }));
+    const engines = [];
+    page.on('request', (request) => {
+        if (request.url().includes('pokeemerald.mjs')) engines.push(new URL(request.url()).search);
+    });
+    const status = page.locator('#status');
+    await page.goto('/');
+    await page.locator('#rom-input').setInputFiles(romFile);
+    await expect(status).toHaveAttribute('data-state', 'ready');
+    expect(engines.at(-1)).toBe('?v=aaaa');
+    // A save of the game, kept by the engine in its own database.
+    await page.evaluate(() => new Promise((resolve) => {
+        const open = indexedDB.open('/userdata', 21);
+        open.onupgradeneeded = () => open.result.createObjectStore('FILE_DATA');
+        open.onsuccess = () => {
+            const tx = open.result.transaction('FILE_DATA', 'readwrite');
+            tx.objectStore('FILE_DATA').put({ contents: new Uint8Array([1, 2, 3]) }, '/userdata/saves/pokeemerald.sav');
+            tx.oncomplete = () => { open.result.close(); resolve(); };
+        };
+    }));
+
+    // The next deploy: a new engine and its table.
+    served = { ...table, engine_sha1: 'bbbb', assets: table.assets.map((a) => ({ ...a, path: `${a.path}x` })) };
+    await page.reload();
+    await expect(status).toHaveAttribute('data-state', 'need-rom');
+    const left = await page.evaluate(() => new Promise((resolve) => {
+        const pack = indexedDB.open('bravely-emerald');
+        pack.onsuccess = () => {
+            const get = pack.result.transaction('packs').objectStore('packs').get('game-files');
+            get.onsuccess = () => {
+                const save = indexedDB.open('/userdata');
+                save.onsuccess = () => {
+                    const s = save.result.transaction('FILE_DATA').objectStore('FILE_DATA').get('/userdata/saves/pokeemerald.sav');
+                    s.onsuccess = () => resolve({ pack: get.result ?? null, save: s.result ? Array.from(s.result.contents) : null });
+                };
+            };
+        };
+    }));
+    expect(left).toEqual({ pack: null, save: [1, 2, 3] });
+    await page.locator('#rom-input').setInputFiles(romFile);
+    await expect(status).toHaveAttribute('data-state', 'ready');
+    expect(engines.at(-1)).toBe('?v=bbbb');
+});

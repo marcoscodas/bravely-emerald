@@ -48,7 +48,20 @@ jobs:
         run: npm test
       - name: Unit tests (holes, offset table, data converter)
         run: python3 -I -m unittest discover -s ../tools/web -v
-      - run: npx playwright install --with-deps chromium
+      # Chromium is kept between runs, keyed on the lockfile (it pins the Playwright version, which
+      # pins the browser build). On a hit only the system libraries go in, which the cache can't hold.
+      - name: Cache the Playwright browser
+        id: browser-cache
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-chromium-${{ runner.os }}-${{ hashFiles('web/package-lock.json') }}
+      - name: Install Chromium and its system libraries
+        if: steps.browser-cache.outputs.cache-hit != 'true'
+        run: npx playwright install --with-deps chromium
+      - name: Install Chromium's system libraries
+        if: steps.browser-cache.outputs.cache-hit == 'true'
+        run: npx playwright install-deps chromium
       - name: Browser tests (headless Chromium)
         run: npm run test:e2e
 
