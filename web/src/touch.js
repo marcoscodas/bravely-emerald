@@ -38,6 +38,7 @@ export const TOUCH_CONTROLS = [
 export const DEFAULT_LAYOUT = Object.freeze({
     size: 1,
     visible: null,
+    fast: true,
     portrait: Object.freeze({
         DPAD: { x: 0.23, y: 0.76 }, A: { x: 0.86, y: 0.72 }, B: { x: 0.68, y: 0.8 },
         L: { x: 0.12, y: 0.57 }, R: { x: 0.88, y: 0.57 }, SELECT: { x: 0.38, y: 0.94 },
@@ -77,6 +78,7 @@ function copyLayout(source) {
     return {
         size: source.size,
         visible: source.visible,
+        fast: source.fast,
         portrait: Object.fromEntries(Object.entries(source.portrait).map(([id, p]) => [id, { ...p }])),
         landscape: Object.fromEntries(Object.entries(source.landscape).map(([id, p]) => [id, { ...p }])),
     };
@@ -93,6 +95,9 @@ export function loadLayout(storage = globalThis.localStorage) {
     }
     if (typeof saved?.visible === 'boolean') {
         layout.visible = saved.visible;
+    }
+    if (typeof saved?.fast === 'boolean') {
+        layout.fast = saved.fast;
     }
     if (Number.isFinite(saved?.size)) {
         layout.size = clamp(saved.size, TOUCH_SIZES.min, TOUCH_SIZES.max);
@@ -206,6 +211,7 @@ export class TouchControls {
 
     show(visible) {
         this.root.hidden = !visible;
+        this.controls.get('FAST').hidden = !this.layout.fast;
         document.body.classList.toggle('has-touch-controls', visible);
         this.place();
     }
@@ -224,12 +230,21 @@ export class TouchControls {
         this.controls.get('STATE').hidden = !on;
     }
 
-    /** Applies the settings' choices: whether the controls show, and maybe the default layout. */
-    apply({ visible, restore }) {
+    /** Whether the Fast Forward button shows with the other controls. */
+    get fastVisible() {
+        return this.layout.fast;
+    }
+
+    /**
+     * Applies the settings' choices: whether the controls show, whether Fast Forward's button
+     * does, and maybe the default layout.
+     */
+    apply({ visible, fast = this.layout.fast, restore }) {
         if (restore) {
             this.layout = copyLayout(DEFAULT_LAYOUT);
         }
         this.layout.visible = visible;
+        this.layout.fast = restore ? DEFAULT_LAYOUT.fast : fast;
         saveLayout(this.layout);
         this.release();
         this.show(this.visible);

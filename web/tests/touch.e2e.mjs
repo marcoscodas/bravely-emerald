@@ -156,3 +156,26 @@ test('a finger held on the game opens no context menu, and a touch between the c
     }, [x, y]);
     expect(prevented).toBe(true);
 });
+
+test('a switch hides the Fast Forward button, and the choice stays after a reload', async ({ page }) => {
+    const fast = page.locator('[data-control="FAST"]');
+    await expect(fast).toBeVisible();
+    await page.locator('#open-settings').click();
+    await page.locator('[data-device="touch"]').click();
+    await expect(page.locator('#touch-fast')).toBeChecked();
+    await page.locator('#touch-fast').click();
+    await page.locator('#settings-done').click();
+    await expect(fast).toBeHidden();
+    await expect(page.locator('[data-control="A"]')).toBeVisible();
+
+    await page.reload();
+    await expect(page.locator('#status')).toHaveAttribute('data-state', 'playing');
+    await expect(page.locator('[data-control="A"]')).toBeVisible();
+    await expect(fast).toBeHidden();
+    await page.locator('#open-settings').click();
+    await page.locator('[data-device="touch"]').click();
+    await expect(page.locator('#touch-fast')).not.toBeChecked();
+    await page.locator('#touch-fast').click();
+    await page.locator('#settings-done').click();
+    await expect(fast).toBeVisible();
+});

@@ -117,6 +117,8 @@ export class ControlsSheet {
         this.touch = touch;
         this.touchPane = document.getElementById('touch-pane');
         this.touchVisible = document.getElementById('touch-visible');
+        this.touchFast = document.getElementById('touch-fast');
+        this.touchFastRow = document.getElementById('touch-fast-row');
         this.editLayout = document.getElementById('edit-layout');
         this.speedRows = {
             game: this.speedSegments(document.getElementById('game-speed'), GAME_SPEEDS, 'game'),
@@ -146,7 +148,7 @@ export class ControlsSheet {
         document.getElementById('restore').addEventListener('click', () => {
             this.stopListening();
             if (this.device === 'touch') {
-                this.touchDraft = { visible: null, restore: true };
+                this.touchDraft = { visible: null, fast: true, restore: true };
             } else {
                 this.draft[this.device] = { ...DEFAULT_BINDINGS[this.device] };
             }
@@ -154,6 +156,10 @@ export class ControlsSheet {
         });
         this.touchVisible.addEventListener('change', () => {
             this.touchDraft.visible = this.touchVisible.checked;
+            this.render();
+        });
+        this.touchFast.addEventListener('change', () => {
+            this.touchDraft.fast = this.touchFast.checked;
             this.render();
         });
         this.editLayout.addEventListener('click', () => {
@@ -208,7 +214,7 @@ export class ControlsSheet {
         this.speedDraft = { ...this.speeds };
         this.scaleDraft = this.graphics?.scale() ?? DEFAULT_RENDER_SCALE;
         this.graphicsGroup.hidden = !this.graphics?.available();
-        this.touchDraft = { visible: this.touch?.visible ?? false, restore: false };
+        this.touchDraft = { visible: this.touch?.visible ?? false, fast: this.touch?.fastVisible ?? true, restore: false };
         this.device = this.input.pad() ? 'gamepad' : this.touch?.visible ? 'touch' : 'keyboard';
         this.quickDraft = this.quickSave?.enabled() ?? false;
         this.render();
@@ -236,8 +242,8 @@ export class ControlsSheet {
                 this.graphics.setScale(this.scaleDraft);
             }
             if (this.touch) {
-                const { visible, restore } = this.touchDraft;
-                this.touch.apply({ visible: visible ?? this.touch.defaultVisible, restore });
+                const { visible, fast, restore } = this.touchDraft;
+                this.touch.apply({ visible: visible ?? this.touch.defaultVisible, fast, restore });
             }
             this.quickSave?.setEnabled(this.quickDraft);
         }
@@ -274,6 +280,8 @@ export class ControlsSheet {
         if (touch) {
             const visible = this.touchDraft.visible ?? this.touch.defaultVisible;
             this.touchVisible.checked = visible;
+            this.touchFast.checked = this.touchDraft.fast;
+            this.touchFastRow.hidden = !visible;
             this.editLayout.hidden = !visible;
             this.note.hidden = !this.touchDraft.restore;
             this.note.textContent = 'The on-screen controls go back to their places when you tap Done.';
