@@ -8,6 +8,9 @@
 
 bool DeckVideo_Init(SDL_Window **outWindow);               // window + GL context, vsync on
 void DeckVideo_Swap(void);                                  // SDL_GL_SwapWindow
+#ifdef PLATFORM_WEB
+void DeckVideo_BeginFrame(void);   // before a frame is drawn: the letterbox clear DeckVideo_Swap leaves
+#endif
 void DeckVideo_SetSwapInterval(int interval);               // 0, 1 or 2
 // Letterboxed 960x544 viewport inside the window, in window pixels.
 void DeckVideo_GetViewport(int *x, int *y, int *w, int *h);

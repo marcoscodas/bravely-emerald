@@ -25,7 +25,25 @@
 #include "3ds_bottom_art.h"
 
 static const u16 sPokenavPal[] = INCBIN_U16("graphics/pokenav/nav_icon.gbapal");
+#ifdef PLATFORM_WEB
+// The web build takes the game's data from the player's ROM, which holds this icon only
+// compressed: it is unpacked the first time it is drawn.
+static const u32 sPokenavGfxLZ[] = INCBIN_U32("graphics/pokenav/nav_icon.4bpp.lz");
+static u8 sPokenavGfxBuf[0x1000]; // nav_icon.4bpp: 8 frames of 4x4 tiles
+static bool8 sPokenavGfxReady;
+static const u8 *PokenavGfx(void)
+{
+    if (!sPokenavGfxReady)
+    {
+        LZ77UnCompWram(sPokenavGfxLZ, sPokenavGfxBuf);
+        sPokenavGfxReady = TRUE;
+    }
+    return sPokenavGfxBuf;
+}
+#define sPokenavGfx PokenavGfx()
+#else
 static const u8 sPokenavGfx[] = INCBIN_U8("graphics/pokenav/nav_icon.4bpp");
+#endif
 
 extern const u16 gFontSmallNarrowLatinGlyphs[];
 extern const u8 gFontSmallNarrowLatinGlyphWidths[];

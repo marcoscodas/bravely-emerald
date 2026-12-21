@@ -6,7 +6,9 @@
 
 
 #include <SDL2/SDL.h>
+#ifndef PLATFORM_WEB
 #include <SDL2/SDL_image.h>
+#endif
 #ifdef PLATFORM_WINDOWS
 #include <direct.h>
 #endif
@@ -67,6 +69,10 @@ static int32_t sFrameTextureIndex;
 #include "voxel/voxel_renderer.h"
 #include "voxel/voxel_world.h"
 #include "voxel/voxel_battle.h"
+#endif
+#ifdef PLATFORM_WEB
+// One thread in a page: the game runs on a fiber that the main loop resumes for each frame
+#include "web/web_deck.h"
 #endif
 
 #include "platform/vita_daynight.h"
@@ -574,6 +580,9 @@ static void RenderGameTexture(void)
 // Keep audio engine and VBlank interrupts ticking at 60 Hz during menus without Core 0 spin-waiting
 static inline void TickMenuAudioAndVBlank(uint64_t menuIterationStart)
 {
+#ifdef PLATFORM_WEB
+    WebFiber_RunGameFrame();
+#endif
     if (!SDL_AtomicGet(&isFrameAvailable) && sFrameReadySem != NULL)
     {
         SDL_SemWaitTimeout(sFrameReadySem, 16);
@@ -680,8 +689,10 @@ int main(int argc, char **argv)
     simTime = curGameTime = lastGameTime = SDL_GetPerformanceCounter();
 
     isFrameAvailable.value = 0;
+#ifndef PLATFORM_WEB   // one thread: no semaphores, the main loop runs the game fiber (web_deck.c)
     vBlankSemaphore = SDL_CreateSemaphore(0);
     sFrameReadySem = SDL_CreateSemaphore(0);
+#endif
 
     SDL_AudioSpec want;
 
@@ -708,7 +719,11 @@ int main(int argc, char **argv)
     // The game's memory at power on, for resets and switching save files.
     VitaReset_TakeBootSnapshot();
     // SDL's default Vita thread stack is small; the game logic runs on this thread.
+#ifdef PLATFORM_WEB
+    WebFiber_StartGame(DoMain);
+#else
     mainLoopThread = SDL_CreateThreadWithStackSize(DoMain, "AgbMain", 4 * 1024 * 1024, NULL);
+#endif
 
     double accumulator = 0.0;
 
@@ -777,6 +792,12 @@ int main(int argc, char **argv)
             }
             sFastForward = VitaUI_FastForwardActive(buttons);
             timeScale = sFastForward ? Platform_GetSetting(PLATFORM_SETTING_FAST_FORWARD_SPEED) : 1.0;
+#ifdef PLATFORM_WEB
+            // The page owns speed (Settings and its Fast Forward binding)
+            timeScale = WebPlatform_GetSpeed();
+            sFastForward = timeScale > 1.0;
+            paused = WebPlatform_IsPaused();
+#endif
         }
 
         bool voxelActive = false;
@@ -848,6 +869,12 @@ int main(int argc, char **argv)
             while (accumulator >= dt)
             {
                 VitaPerf_BeginFrame();
+#ifdef PLATFORM_WEB
+                // Where the Deck waits on sFrameReadySem: run the game to its next frame (two
+                // when the 3D view is held at 30 FPS).
+                for (int32_t tick = (voxelActive && is30FpsLocked) ? 2 : 1; tick > 0; tick--)
+                    WebFiber_RunGameFrame();
+#endif
                 if (!voxelActive && !SDL_AtomicGet(&isFrameAvailable))
                 {
                     if (sFrameReadySem != NULL)
@@ -866,6 +893,9 @@ int main(int argc, char **argv)
 #ifdef VITA_TEXTURE_RING
                 sFrameTextureIndex = (sFrameTextureIndex + 1) % VITA_TEXTURE_RING;
                 sdlTexture = sFrameTextures[sFrameTextureIndex];
+#endif
+#ifdef PLATFORM_WEB
+                DeckVideo_BeginFrame();
 #endif
                 if (voxelActive)
                 {
@@ -917,6 +947,9 @@ int main(int argc, char **argv)
                 else
                     accumulator -= dt;
             }
+#ifdef PLATFORM_WEB
+            WebPlatform_WaitForDisplay();
+#endif
         }
     }
 
@@ -1081,6 +1114,9 @@ static void StoreSaveFile()
         // Vita apps are usually killed from LiveArea rather than closed, so never leave
         // a save sitting in the stdio buffer.
         fflush(sSaveFile);
+#ifdef PLATFORM_WEB
+        WebStorage_Sync();   // to IndexedDB, where the save outlives the page
+#endif
     }
 }
 
@@ -1415,7 +1451,12 @@ int32_t DoMain(void *data)
     VitaPlatform_PinCurrentThread("AgbMain", 1);
 #endif
     // SoftReset() comes back here from wherever the game called it, and the game starts over.
+#ifndef PLATFORM_WEB
+    // Not on the web: SoftReset reloads the page there. setjmp makes Emscripten route the calls
+    // in this function through invoke_*, which binaryen's post-emscripten pass then breaks when
+    // EMULATE_FUNCTION_POINTER_CASTS is on.
     setjmp(sGameResetJump);
+#endif
     sGameResetJumpValid = true;
     AgbMain();
     return 0;
@@ -1464,6 +1505,11 @@ void VBlankIntrWait(void)
 
     // 5. Autonomous Cadence Governance (Deterministic 60.00 Hz Master Clock with Fractional Audio Drift Skew)
     const double waitStart = PerfNowMs();
+#ifdef PLATFORM_WEB
+    // The main loop keeps time in the browser; hand the frame back to it. No pacing here: a
+    // sleep or a spin on the game fiber would hold the page.
+    WebFiber_GameFrameDone();
+#else
     if (sFastForward || speedUp)
     {
         static uint64_t sLastFastTick = 0;
@@ -1525,6 +1571,7 @@ void VBlankIntrWait(void)
         }
         sLastNormalTick = SDL_GetPerformanceCounter();
     }
+#endif
 
     const double waitMs = PerfNowMs() - waitStart;
     VitaPerf_Core1WaitDone(waitMs);
@@ -1644,6 +1691,9 @@ void Platform_SetAlarm(u8 *alarmData)
 
 void SoftReset(u32 resetFlags)
 {
+#ifdef PLATFORM_WEB
+    WebPlatform_Restart();
+#endif
     // Power cycle: all game memory back to its boot state, the save file (which the port menu
     // may have switched) read again, and the game thread restarted. Runs on the game thread;
     // the main thread doesn't touch game memory until the game waits for VBlank again.

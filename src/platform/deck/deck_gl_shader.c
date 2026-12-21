@@ -91,7 +91,13 @@ bool DeckGl_Init(void)
 
     const char *glsl = (const char *)glGetString(GL_SHADING_LANGUAGE_VERSION);
     int major = 0, minor = 0;
+#ifdef PLATFORM_WEB
+    // WebGL has GLSL ES 1.00, which reads these shaders once CompileStage drops their #version
+    // line and Emscripten's GL emulation maps the fixed-function built-ins (gl_Vertex, ftransform...).
+    if (glsl == NULL)
+#else
     if (glsl == NULL || sscanf(glsl, "%d.%d", &major, &minor) != 2 || major * 100 + minor < 120)
+#endif
     {
         DeckGl_Log("[SHADER] GLSL 1.20 not available (GL_SHADING_LANGUAGE_VERSION=%s)\n", glsl ? glsl : "NULL");
         return false;
@@ -129,7 +135,23 @@ static GLuint CompileStage(GLenum type, const char *name, const char *src)
 {
     GLint status = 0;
     const GLuint s = sGl.CreateShader(type);
+#ifdef PLATFORM_WEB
+    // GLSL ES has no "#version 120", and the GL emulation puts its declarations before the
+    // source, where a #version line may not follow them: blank it out.
+    char *esSrc = strdup(src);
+    if (esSrc != NULL)
+    {
+        char *v = strstr(esSrc, "#version");
+        if (v != NULL)
+            while (*v != '\0' && *v != '\n')
+                *v++ = ' ';
+        src = esSrc;
+    }
+#endif
     sGl.ShaderSource(s, 1, &src, NULL);
+#ifdef PLATFORM_WEB
+    free(esSrc);
+#endif
     sGl.CompileShader(s);
     sGl.GetShaderiv(s, GL_COMPILE_STATUS, &status);
     if (!status)
@@ -290,7 +312,7 @@ bool DeckGl_CreateTarget(DeckGlTarget *t, int w, int h, DeckGlDepth depth, GLint
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, filter);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+    glTexImage2D(GL_TEXTURE_2D, 0, DECK_GL_RGBA8, w, h, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
 
     glGenFramebuffers(1, &t->fbo);
     glBindFramebuffer(GL_FRAMEBUFFER, t->fbo);
@@ -303,14 +325,14 @@ bool DeckGl_CreateTarget(DeckGlTarget *t, int w, int h, DeckGlDepth depth, GLint
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_DEPTH_COMPONENT24, w, h, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, NULL);
+        glTexImage2D(GL_TEXTURE_2D, 0, DECK_GL_DEPTH_TEX24, w, h, 0, GL_DEPTH_COMPONENT, GL_UNSIGNED_INT, NULL);
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_TEXTURE_2D, t->depthTex, 0);
     }
     else if (depth == DECK_GL_DEPTH_RENDERBUFFER24)
     {
         glGenRenderbuffers(1, &t->depthRb);
         glBindRenderbuffer(GL_RENDERBUFFER, t->depthRb);
-        glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH_COMPONENT24, w, h);
+        glRenderbufferStorage(GL_RENDERBUFFER, DECK_GL_DEPTH_RB24, w, h);
         glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_ATTACHMENT, GL_RENDERBUFFER, t->depthRb);
     }
     const GLenum st = glCheckFramebufferStatus(GL_FRAMEBUFFER);

@@ -5,6 +5,22 @@
 #include <GL/gl.h>
 #include <GL/glext.h>
 
+// Internal formats. WebGL 1 takes unsized ones only (GL_RGBA, not GL_RGBA8), a depth texture as
+// GL_DEPTH_COMPONENT (WEBGL_depth_texture) and a depth renderbuffer of 16 bits at most.
+#ifdef PLATFORM_WEB
+#define DECK_GL_RGBA8 GL_RGBA
+#define DECK_GL_RGB8 GL_RGB
+#define DECK_GL_LUMINANCE8 GL_LUMINANCE
+#define DECK_GL_DEPTH_TEX24 GL_DEPTH_COMPONENT
+#define DECK_GL_DEPTH_RB24 GL_DEPTH_COMPONENT16
+#else
+#define DECK_GL_RGBA8 GL_RGBA8
+#define DECK_GL_RGB8 GL_RGB8
+#define DECK_GL_LUMINANCE8 GL_LUMINANCE8
+#define DECK_GL_DEPTH_TEX24 GL_DEPTH_COMPONENT24
+#define DECK_GL_DEPTH_RB24 GL_DEPTH_COMPONENT24
+#endif
+
 // GLSL 1.20 programs on the compatibility context (Deck only). GL 2.0 entry points come from
 // SDL_GL_GetProcAddress; nothing here relies on GL_GLEXT_PROTOTYPES for them.
 // Logs go to userdata/gl_errors.log and stderr. GL (main) thread only.

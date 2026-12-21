@@ -189,6 +189,9 @@ async function startGame(pack) {
     ui.canvas.focus();
     engine = await createEngine({
         canvas: ui.canvas,
+        // Files the engine fetches next to itself (the 3D build's pokeemerald.data), found from
+        // the engine's folder rather than the page's.
+        locateFile: (path) => new URL(path, new URL(ENGINE_URL, import.meta.url)).href,
         print: () => {},
         printErr: () => {},
         preRun: [(module) => fillHoles(module.HEAPU8, pack.assets)],

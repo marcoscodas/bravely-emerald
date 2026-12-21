@@ -30,11 +30,20 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 ROM="${1:-}"
 [ -f "$ROM" ] && ROM="$(cd "$(dirname "$ROM")" && pwd)/$(basename "$ROM")"
 cd "$ROOT"
-OUT="${WEB_BUILD_DIR:-build-web}"
+WEB_3D="${WEB_3D:-0}"
+if [ "$WEB_3D" = 1 ]; then OUT="${WEB_BUILD_DIR:-build-web3d}"; else OUT="${WEB_BUILD_DIR:-build-web}"; fi
 JOBS="${WEB_JOBS:-$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)}"
 HOST_CLANG="${WEB_HOST_CLANG:-clang}"
 PY="${WEB_PYTHON:-python3}"
 GAME_DEFINES="-DNONMATCHING -DPORTABLE -DPLATFORM_SDL2 -DRENDERER_FAST_DRAW -DMODERN=1 -DUBFIX -DPLATFORM_WEB"
+# WEB_3D=1: the Deck's HD-2D layer (voxel world, new UI, post effects) on WebGL, with the Deck's
+# defines; its OpenGL 2.1 fixed-function calls go through Emscripten's legacy GL emulation.
+PLATFORM_INCLUDES=""
+if [ "$WEB_3D" = 1 ]; then
+    GAME_DEFINES="$GAME_DEFINES -DPLATFORM_VITA -DPLATFORM_DECK -DVOXEL_SUPPORTED -DVITA_PARALLEL_DRAW -DGL_GLEXT_PROTOTYPES"
+    # -msse2: the parallel renderer converts pixels with SSE2, which Emscripten maps to wasm SIMD.
+    PLATFORM_INCLUDES="-msimd128 -msse2 -I src/platform -I src/platform/deck/compat -I src/platform/vita -I $OUT/generated"
+fi
 # musl defines PAGE_SIZE in limits.h unless strict POSIX is asked for; pokedex.c uses the name.
 LIBC_DEFINES="-D_POSIX_C_SOURCE=200809L"
 
@@ -49,14 +58,14 @@ GEN="$OUT/generated"
 OBJ="$OUT/obj"
 HOLES="$OUT/holes"
 mkdir -p "$GEN" "$OBJ" "$HOLES"
-export ROOT ROM OUT GEN OBJ HOLES GAME_DEFINES LIBC_DEFINES HOST_CLANG PY
+export ROOT ROM OUT GEN OBJ HOLES GAME_DEFINES LIBC_DEFINES HOST_CLANG PY PLATFORM_INCLUDES WEB_3D
 
 newer() { [ ! -e "$2" ] || [ "$1" -nt "$2" ]; }
 export -f newer
 
 # ------------------------------------------------------------------ 1. C
 cc_object() {
-    emcc -c -sUSE_SDL=2 -x c -std=gnu99 -O2 -fno-strict-aliasing -fwrapv -fno-builtin -fcommon -I . -I sound \
+    emcc -c -sUSE_SDL=2 $PLATFORM_INCLUDES -x c -std=gnu99 -O2 -fno-strict-aliasing -fwrapv -fno-builtin -fcommon -I . -I sound \
         -iquote include -iquote "$(dirname "$1")" $3 -Wno-implicit-function-declaration \
         -Wno-error=incompatible-pointer-types -Wno-error=int-conversion -Wno-error=implicit-int \
         "$2" -o "$4" || { echo "FAILED: $1" >&2; return 1; }
@@ -64,12 +73,18 @@ cc_object() {
 export -f cc_object
 
 compile_c() {
-    local src="$1" out="$OBJ/${1%.c}" warn="-w" v
+    local src="$1" out="$OBJ/${1%.c}" warn="-w" v stage=""
     mkdir -p "$(dirname "$out")"
     case "$src" in src/platform/web/*) warn="-Wall -Wextra -Wno-unused-parameter" ;; esac
+    # As in CMakeLists.txt: the stage scenes report their VBlank callbacks to vita_stage.c.
+    if [ "$WEB_3D" = 1 ]; then
+        case "$src" in src/intro.c|src/title_screen.c|src/credits.c|src/cable_car.c|src/rayquaza_scene.c)
+            stage="-DCTR_GBA_STAGE -include src/platform/vita/compat/ctr_gba_stage.h" ;;
+        esac
+    fi
     if newer "$src" "$out.i"; then
-        emcc -E -sUSE_SDL=2 -std=gnu99 -Wno-trigraphs -iquote include -iquote gflib $GAME_DEFINES $LIBC_DEFINES \
-            -include stddef.h "$src" -o "$out.i"
+        emcc -E -sUSE_SDL=2 -std=gnu99 -Wno-trigraphs -iquote include -iquote gflib $GAME_DEFINES \
+            $LIBC_DEFINES $PLATFORM_INCLUDES $stage -include stddef.h "$src" -o "$out.i"
     fi
     if grep -q 'INCBIN_[US]' "$out.i"; then
         rm -f "$out.o"
@@ -93,12 +108,31 @@ export -f compile_c
 variant() { if [ -e "$1.$2.o" ]; then echo "$1.$2.o"; else echo "$1.o"; fi; }
 export -f variant
 
-{
-    ls src/*.c
-    ls src/platform/web/*.c
-    printf '%s\n' src/platform/bios.c src/platform/dma.c src/platform/cgb_audio.c \
-        src/platform/gba_fast_draw.c src/platform/mods/mod_manager.c src/platform/voxel/3ds_field_view.c
-} > "$OUT/c_sources.txt"
+if [ "$WEB_3D" = 1 ]; then
+    mkdir -p "$GEN"
+    printf '#define DECK_GAME_VERSION "%s"\n#define DECK_GAME_COMMIT "%s"\n#define DECK_GAME_LANG "en"\n' \
+        "$(head -n 1 VERSION | tr -d '[:space:]')" "$(git rev-parse --short=10 HEAD 2>/dev/null || echo unknown)" \
+        > "$GEN/deck_version.h.tmp"
+    cmp -s "$GEN/deck_version.h.tmp" "$GEN/deck_version.h" || mv "$GEN/deck_version.h.tmp" "$GEN/deck_version.h"
+    rm -f "$GEN/deck_version.h.tmp"
+    {
+        ls src/*.c
+        ls src/platform/web/*.c | grep -Ev '/(web_hooks|web_main)\.c$'
+        ls src/platform/vita/*.c | grep -Ev '/(vita_platform|vita_input|vita_reset)\.c$'
+        ls src/platform/voxel/*.c src/platform/ui/*.c
+        ls src/platform/deck/*.c | grep -v '/win_gl\.c$'
+        printf '%s\n' src/platform/sdl2.c src/platform/widescreen.c src/platform/bios.c src/platform/dma.c \
+            src/platform/cgb_audio.c src/platform/gba_fast_draw.c src/platform/gba_fast_draw_b.c \
+            src/platform/gba_fast_draw_c.c src/platform/mods/mod_manager.c
+    } > "$OUT/c_sources.txt"
+else
+    {
+        ls src/*.c
+        ls src/platform/web/*.c | grep -v '/web_deck\.c$'
+        printf '%s\n' src/platform/bios.c src/platform/dma.c src/platform/cgb_audio.c \
+            src/platform/gba_fast_draw.c src/platform/mods/mod_manager.c src/platform/voxel/3ds_field_view.c
+    } > "$OUT/c_sources.txt"
+fi
 echo "=== C: $(wc -l < "$OUT/c_sources.txt" | tr -d ' ') files"
 xargs -P "$JOBS" -I{} bash -ec 'compile_c "$@"' _ {} < "$OUT/c_sources.txt"
 
@@ -196,6 +230,17 @@ TABLE="${WEB_TABLE:-web/offsets/emerald.json}"
 # EMULATE_FUNCTION_POINTER_CASTS: the game calls many functions through pointers of another type
 # (every script special as u16 (*)(void), callnative targets, casts in C). The GBA does not mind;
 # WebAssembly traps on any indirect call whose signature differs, so these calls are adapted.
+LINK_3D=""
+if [ "$WEB_3D" = 1 ]; then
+    # The voxel and UI files the Deck build ships next to the game (assets/voxel, assets/ui): made
+    # by this project, so they can be served. followers/ and ui2/ hold Nintendo's sprites and stay
+    # out; the game runs without them, as on the Deck.
+    # GL_UNSAFE_OPTS=0: with the default on, the emulation skips setting the vertex attributes
+    # again when only the bound VBO changed, so chunk after chunk drew from the previous chunk's
+    # buffer (ground missing or stretched).
+    LINK_3D="-sLEGACY_GL_EMULATION -sGL_UNSAFE_OPTS=0 --js-library src/platform/web/web_glemu.js -Wl,--wrap=fopen
+        --preload-file assets/voxel@/app0/voxel --preload-file assets/ui@/app0/ui"
+fi
 for v in a b; do
     echo "=== Linking variant $v"
     mkdir -p "$OUT/$v"
@@ -205,7 +250,7 @@ for v in a b; do
         -sMODULARIZE -sEXPORT_ES6 -sEXPORT_NAME=createEngine -sENVIRONMENT=web \
         -sEXPORTED_FUNCTIONS=_main,_WebInput_SetButtons,_WebPlatform_SetPaused,_WebPlatform_SetSpeed \
         -sEXPORTED_RUNTIME_METHODS=HEAPU8 \
-        -Wl,--fatal-warnings --pre-js src/platform/web/web_pre.js
+        $LINK_3D -Wl,--fatal-warnings --pre-js src/platform/web/web_pre.js
 done
 
 echo "=== Checking the holes and finding their bytes in the ROM"
@@ -213,5 +258,7 @@ mkdir -p "$ENGINE_DIR" "$(dirname "$TABLE")"
 "$PY" -I tools/web/hollow.py table "$OUT/a/pokeemerald.wasm" "$OUT/a/link.map" \
     "$OUT/b/pokeemerald.wasm" "$OUT/b/link.map" "$ROM" "$HOLES" "$ENGINE_DIR/pokeemerald.wasm" "$TABLE"
 cp "$OUT/a/pokeemerald.mjs" "$ENGINE_DIR/pokeemerald.mjs"
+# The 3D build's voxel and UI files, which the module fetches next to itself.
+[ "$WEB_3D" = 1 ] && cp "$OUT/a/pokeemerald.data" "$ENGINE_DIR/pokeemerald.data"
 ls -la "$ENGINE_DIR" "$TABLE"
 echo "=== Done: cd web && node tests/serve.mjs 8765, then open http://127.0.0.1:8765/"

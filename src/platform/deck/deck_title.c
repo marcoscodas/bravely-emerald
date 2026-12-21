@@ -210,7 +210,7 @@ static GLuint MakeTexture(const uint8_t *data, int w, int h, GLenum fmt, GLenum 
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrap);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrap);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-    glTexImage2D(GL_TEXTURE_2D, 0, fmt == GL_LUMINANCE ? GL_LUMINANCE8 : GL_RGBA8, w, h, 0, fmt, GL_UNSIGNED_BYTE, data);
+    glTexImage2D(GL_TEXTURE_2D, 0, fmt == GL_LUMINANCE ? DECK_GL_LUMINANCE8 : DECK_GL_RGBA8, w, h, 0, fmt, GL_UNSIGNED_BYTE, data);
     if (mips)
         glGenerateMipmap(GL_TEXTURE_2D);
     return t;

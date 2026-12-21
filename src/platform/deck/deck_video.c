@@ -278,6 +278,9 @@ static void WindowedSize(int w, int h, int *outW, int *outH)
 
 static void ApplyVideo(void)
 {
+#ifdef PLATFORM_WEB
+    return;   // fullscreen and resolution belong to the page (see DeckVideo_Init)
+#endif
     const int wantFs = sEnvFs >= 0 ? sEnvFs : (VitaExtras_Get("fullscreen") != 0);
     const Uint32 flags = SDL_GetWindowFlags(sWindow);
     const int isFs = (flags & SDL_WINDOW_FULLSCREEN) != 0;
@@ -387,6 +390,13 @@ bool DeckVideo_Init(SDL_Window **outWindow)
         DeckDebugLog("[VIDEO] resolution choice %d: %dx%d\n", i + 1, sModeW[i], sModeH[i]);
     startFs = sEnvFs >= 0 ? sEnvFs : (VitaExtras_Get("fullscreen") != 0);
     ResolveResolution(&startW, &startH);
+#ifdef PLATFORM_WEB
+    // The page owns fullscreen (its Fullscreen button): the canvas stays a window of the
+    // game's own size, which the page scales.
+    startFs = 0;
+    startW = DECK_LOGICAL_WIDTH;
+    startH = DECK_LOGICAL_HEIGHT;
+#endif
     if (startFs && startW == 0)
     {
         windowFlags = SDL_WINDOW_OPENGL | SDL_WINDOW_FULLSCREEN_DESKTOP;
@@ -451,6 +461,11 @@ bool DeckVideo_Init(SDL_Window **outWindow)
     return true;
 }
 
+#ifdef PLATFORM_WEB
+static bool sClearPending;
+static void ClearLetterbox(void);
+#endif
+
 void DeckVideo_Swap(void)
 {
     sFrame++;
@@ -461,6 +476,23 @@ void DeckVideo_Swap(void)
         DeckShot_Frame(shotW, shotH);
     }
     SDL_GL_SwapWindow(sWindow);
+#ifdef PLATFORM_WEB
+    // The browser shows the canvas only when the page gets control back, after this returns:
+    // clearing now would show black. DeckVideo_BeginFrame clears before the next frame instead.
+    sClearPending = true;
+}
+
+void DeckVideo_BeginFrame(void)
+{
+    if (!sClearPending || sWindow == NULL)
+        return;
+    sClearPending = false;
+    ClearLetterbox();
+}
+
+static void ClearLetterbox(void)
+{
+#endif
     // Black letterbox bars: the game clears with its own colour, but only inside the scissor
     // rect set by DeckGlViewport, so the bars keep what is cleared here.
     int winW, winH;
