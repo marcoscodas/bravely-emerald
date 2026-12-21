@@ -7,8 +7,10 @@ import { test } from 'node:test';
 import { checkEmeraldHeader, sha1Hex } from '../src/rom_check.js';
 import { extractAssets, validateTable } from '../src/asset_pack.js';
 import {
-    DEFAULT_BINDINGS, keyLabel, loadBindings, maskFromKeys, maskFromPad, padLabel, rebind, saveBindings,
+    currentSpeed, DEFAULT_BINDINGS, DEFAULT_SPEEDS, fastHeld, keyLabel, loadBindings, loadSpeeds, maskFromKeys,
+    maskFromPad, padLabel, rebind, saveBindings, saveSpeeds,
 } from '../src/input.js';
+import { controlsVisible, DEFAULT_LAYOUT, dpadMask, isMobile, loadLayout, saveLayout } from '../src/touch.js';
 import { isZip, romFromZip } from '../src/rom_zip.js';
 import { BLOBS, makeRom, makeTable, makeZip, sha1 } from './synthetic_rom.mjs';
 
@@ -105,4 +107,72 @@ test('takes the ROM out of a zip, deflated or stored, skipping other files', asy
     assert.ok(!isZip(rom));
     await assert.rejects(romFromZip(makeZip([{ name: 'readme.txt', data: notes }])), /no \.gba file/);
     await assert.rejects(romFromZip(new Uint8Array(64)), /damaged/);
+});
+
+function memoryStorage() {
+    const items = new Map();
+    return { getItem: (k) => items.get(k) ?? null, setItem: (k, v) => items.set(k, String(v)) };
+}
+
+test('Fast Forward is bound like a button but never reaches the GBA mask', () => {
+    const { keyboard, gamepad } = DEFAULT_BINDINGS;
+    assert.equal(keyboard.FAST, 'Space');
+    assert.equal(gamepad.FAST, 7);
+    assert.equal(maskFromKeys(new Set(['Space']), keyboard), 0);
+    assert.equal(fastHeld(new Set(['Space']), null, DEFAULT_BINDINGS), true);
+    assert.equal(fastHeld(new Set(), null, DEFAULT_BINDINGS), false);
+    const pad = { buttons: Array.from({ length: 17 }, (_, i) => ({ pressed: i === 7 })), axes: [0, 0] };
+    assert.equal(maskFromPad(pad, gamepad), 0);
+    assert.equal(fastHeld(new Set(), pad, DEFAULT_BINDINGS), true);
+});
+
+test('speeds: defaults, saved values, rejects values not offered, and Fast Forward wins while held', () => {
+    const storage = memoryStorage();
+    assert.deepEqual(loadSpeeds(storage), DEFAULT_SPEEDS);
+    saveSpeeds({ game: 1.5, fast: 8 }, storage);
+    assert.deepEqual(loadSpeeds(storage), { game: 1.5, fast: 8 });
+    storage.setItem('bravely-emerald.speed.v1', JSON.stringify({ game: 99, fast: 'x' }));
+    assert.deepEqual(loadSpeeds(storage), DEFAULT_SPEEDS);
+    assert.equal(currentSpeed({ game: 1, fast: 3 }, false), 1);
+    assert.equal(currentSpeed({ game: 1, fast: 3 }, true), 3);
+    assert.equal(currentSpeed({ game: 3, fast: 2 }, true), 3);
+});
+
+test('D-pad: dead centre, wide arms, diagonals only between 35 and 55 degrees', () => {
+    const [UP, DOWN, LEFT, RIGHT] = [64, 128, 32, 16];
+    const at = (degrees, r = 50) => dpadMask(Math.cos(degrees * Math.PI / 180) * r, Math.sin(degrees * Math.PI / 180) * r, 74);
+    assert.equal(dpadMask(3, -4, 74), 0);
+    assert.equal(at(0), RIGHT);
+    assert.equal(at(30), RIGHT);
+    assert.equal(at(45), RIGHT | DOWN);
+    assert.equal(at(60), DOWN);
+    assert.equal(at(-90), UP);
+    assert.equal(at(-135), UP | LEFT);
+    assert.equal(at(180), LEFT);
+    assert.equal(at(140), DOWN | LEFT);
+});
+
+test('touch layout: defaults, saved spots clamped to the screen, and on by default only on phones', () => {
+    const storage = memoryStorage();
+    assert.deepEqual(loadLayout(storage), JSON.parse(JSON.stringify(DEFAULT_LAYOUT)));
+    const layout = loadLayout(storage);
+    layout.portrait.A = { x: 1.7, y: -2 };
+    layout.size = 9;
+    saveLayout(layout, storage);
+    const back = loadLayout(storage);
+    assert.deepEqual(back.portrait.A, { x: 1, y: 0 });
+    assert.equal(back.size, 1.5);
+    assert.deepEqual(back.landscape.A, DEFAULT_LAYOUT.landscape.A);
+
+    const iphone = { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)', maxTouchPoints: 5 };
+    const ipad = { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', maxTouchPoints: 5 };
+    const mac = { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)', maxTouchPoints: 0 };
+    const android = { userAgent: 'Mozilla/5.0 (Linux; Android 15; Pixel 9)', maxTouchPoints: 5 };
+    assert.equal(isMobile(iphone), true);
+    assert.equal(isMobile(ipad), true);
+    assert.equal(isMobile(android), true);
+    assert.equal(isMobile(mac), false);
+    assert.equal(controlsVisible({ visible: null }, android), true);
+    assert.equal(controlsVisible({ visible: null }, mac), false);
+    assert.equal(controlsVisible({ visible: false }, android), false);
 });

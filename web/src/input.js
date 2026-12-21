@@ -1,5 +1,6 @@
-// Player input of the web build: maps keyboard keys and controller buttons to the GBA's ten buttons,
-// keeps the player's mapping in localStorage and feeds the held-button mask to the engine.
+// Player input of the web build: maps keyboard keys and controller buttons to the GBA's ten buttons
+// and to Fast Forward, keeps the player's mapping and speeds in localStorage and feeds the held
+// buttons to the engine. The on-screen buttons (touch.js) add theirs through setTouch().
 // Keys are named by KeyboardEvent.code and controller buttons by the Gamepad API's standard
 // mapping indices. Runs on the page's main thread. Original code for the web build (MIT).
 
@@ -17,19 +18,60 @@ export const BUTTONS = [
     { id: 'RIGHT', name: 'Right', bit: 16 },
 ];
 
+/** Inputs that are not GBA buttons, listed after them. Fast Forward runs the game faster while held. */
+export const ACTIONS = [{ id: 'FAST', name: 'Fast Forward' }];
+
+/** Everything the player can bind, in the order the settings list shows it. */
+export const BINDABLE = [...BUTTONS, ...ACTIONS];
+
 const BIT = Object.fromEntries(BUTTONS.map((b) => [b.id, b.bit]));
 
 export const DEFAULT_BINDINGS = Object.freeze({
     keyboard: Object.freeze({
         A: 'KeyZ', B: 'KeyX', L: 'KeyA', R: 'KeyS', START: 'Enter', SELECT: 'Backspace',
-        UP: 'ArrowUp', DOWN: 'ArrowDown', LEFT: 'ArrowLeft', RIGHT: 'ArrowRight',
+        UP: 'ArrowUp', DOWN: 'ArrowDown', LEFT: 'ArrowLeft', RIGHT: 'ArrowRight', FAST: 'Space',
     }),
     gamepad: Object.freeze({
-        A: 0, B: 1, L: 4, R: 5, START: 9, SELECT: 8, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15,
+        A: 0, B: 1, L: 4, R: 5, START: 9, SELECT: 8, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15, FAST: 7,
     }),
 });
 
 const STORAGE_KEY = 'bravely-emerald.bindings.v1';
+const SPEED_KEY = 'bravely-emerald.speed.v1';
+
+/** The game speeds offered, as multiples of the GBA's 60 frames a second. */
+// Fast Forward's choices and its 3x default follow EmulatorJS's "Fast Forward Ratio".
+export const GAME_SPEEDS = [0.5, 1, 1.5, 2, 3];
+export const FAST_SPEEDS = [1.5, 2, 3, 4, 6, 8];
+export const DEFAULT_SPEEDS = Object.freeze({ game: 1, fast: 3 });
+
+/** Reads the saved speeds: `game` all the time, `fast` while Fast Forward is held. */
+export function loadSpeeds(storage = globalThis.localStorage) {
+    let saved = null;
+    try {
+        saved = JSON.parse(storage?.getItem(SPEED_KEY) ?? 'null');
+    } catch {
+        saved = null;
+    }
+    return {
+        game: GAME_SPEEDS.includes(saved?.game) ? saved.game : DEFAULT_SPEEDS.game,
+        fast: FAST_SPEEDS.includes(saved?.fast) ? saved.fast : DEFAULT_SPEEDS.fast,
+    };
+}
+
+export function saveSpeeds(speeds, storage = globalThis.localStorage) {
+    storage.setItem(SPEED_KEY, JSON.stringify(speeds));
+}
+
+/** The speed the game runs at now. */
+export function currentSpeed(speeds, fastHeld) {
+    return fastHeld ? Math.max(speeds.fast, speeds.game) : speeds.game;
+}
+
+/** "1.5×" */
+export function speedLabel(speed) {
+    return `${speed}\u00d7`;
+}
 const STICK_THRESHOLD = 0.5;
 
 /** Keys that never reach the game: Escape opens the controls, Tab moves focus. */
@@ -51,7 +93,7 @@ export function loadBindings(storage = globalThis.localStorage) {
     } catch {
         saved = null;
     }
-    for (const { id } of BUTTONS) {
+    for (const { id } of BINDABLE) {
         if (typeof saved?.keyboard?.[id] === 'string' && !RESERVED_KEYS.has(saved.keyboard[id])) {
             bindings.keyboard[id] = saved.keyboard[id];
         }
@@ -86,7 +128,7 @@ export function rebind(map, button, value) {
 export function maskFromKeys(held, keyboardMap) {
     let mask = 0;
     for (const [id, code] of Object.entries(keyboardMap)) {
-        if (held.has(code)) {
+        if (BIT[id] && held.has(code)) {
             mask |= BIT[id];
         }
     }
@@ -97,7 +139,7 @@ export function maskFromKeys(held, keyboardMap) {
 export function maskFromPad(pad, gamepadMap) {
     let mask = 0;
     for (const [id, index] of Object.entries(gamepadMap)) {
-        if (pad.buttons[index]?.pressed) {
+        if (BIT[id] && pad.buttons[index]?.pressed) {
             mask |= BIT[id];
         }
     }
@@ -142,13 +184,22 @@ export function padLabel(index, padId) {
     return names[index] ?? `Button ${index + 1}`;
 }
 
+/** Whether the Fast Forward key or controller button is held. */
+export function fastHeld(held, pad, bindings) {
+    return held.has(bindings.keyboard.FAST) || Boolean(pad?.buttons[bindings.gamepad.FAST]?.pressed);
+}
+
 /**
- * Reads the keyboard and controllers once a frame and calls `onMask` when the held set changes.
+ * Reads the keyboard and controllers once a frame and calls `onMask` when the held set changes
+ * and `onFast` when Fast Forward is pressed or let go.
  * While `capture` is set, the next key or controller button goes to it instead of the game.
  */
 export class Input {
-    constructor({ onMask, bindings = loadBindings() }) {
+    constructor({ onMask, onFast = () => {}, bindings = loadBindings() }) {
         this.onMask = onMask;
+        this.onFast = onFast;
+        this.fast = false;
+        this.touch = { mask: 0, fast: false };
         this.bindings = bindings;
         this.held = new Set();
         this.mask = -1;
@@ -169,6 +220,11 @@ export class Input {
     }
 
     /** The controller in use: the first connected one. */
+    /** The buttons held on the screen (touch.js). */
+    setTouch(mask, fast) {
+        this.touch = { mask, fast };
+    }
+
     pad() {
         return [...(navigator.getGamepads?.() ?? [])].find((p) => p?.connected) ?? null;
     }
@@ -233,15 +289,22 @@ export class Input {
         }
         this.padWasPressed = pressed;
         let mask = 0;
+        let fast = false;
         if (!this.capture) {
-            mask = maskFromKeys(this.held, this.bindings.keyboard);
-            if (pad?.mapping === 'standard') {
-                mask |= maskFromPad(pad, this.bindings.gamepad);
+            const standard = pad?.mapping === 'standard' ? pad : null;
+            mask = maskFromKeys(this.held, this.bindings.keyboard) | this.touch.mask;
+            if (standard) {
+                mask |= maskFromPad(standard, this.bindings.gamepad);
             }
+            fast = this.touch.fast || fastHeld(this.held, standard, this.bindings);
         }
         if (mask !== this.mask) {
             this.mask = mask;
             this.onMask(mask);
+        }
+        if (fast !== this.fast) {
+            this.fast = fast;
+            this.onFast(fast);
         }
     }
 }

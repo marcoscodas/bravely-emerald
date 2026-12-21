@@ -38,12 +38,21 @@
 <div id="play" class="play" hidden>
   <canvas id="canvas" tabindex="-1" aria-label="Game screen" width="720" height="480"></canvas>
   <div id="toolbar" class="toolbar glass" role="toolbar" aria-label="Game controls">
-    <button id="open-settings" class="icon-btn" type="button" aria-label="Controls" title="Controls (Esc)">
+    <button id="open-settings" class="icon-btn" type="button" aria-label="Settings" title="Settings (Esc)">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h4M8 9v4M15 12h.01M18 10h.01"/><path d="M7 6h10a5 5 0 0 1 4.9 6l-.8 4a3 3 0 0 1-5.4 1.1L14.5 15h-5l-1.2 2.1A3 3 0 0 1 2.9 16l-.8-4A5 5 0 0 1 7 6Z"/></svg>
     </button>
     <button id="fullscreen" class="icon-btn" type="button" aria-label="Full Screen" title="Full Screen">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
     </button>
+  </div>
+  <div id="touch" class="touch" hidden></div>
+  <div id="touch-edit" class="touch-edit glass" hidden>
+    <label class="touch-size">
+      <span>Size</span>
+      <input id="touch-size" type="range">
+    </label>
+    <button id="touch-reset" class="btn btn--plain" type="button">Reset</button>
+    <button id="touch-done" class="btn btn--plain btn--strong" type="button">Done</button>
   </div>
 </div>
 
@@ -51,17 +60,42 @@
   <form method="dialog" class="sheet-body">
     <header class="sheet-bar">
       <button id="settings-cancel" class="btn btn--plain" type="button">Cancel</button>
-      <h2 id="settings-title" class="t-headline">Controls</h2>
+      <h2 id="settings-title" class="t-headline">Settings</h2>
       <button id="settings-done" class="btn btn--plain btn--strong" type="button">Done</button>
     </header>
 
-    <div class="segmented" role="group" aria-label="Input device">
-      <button type="button" data-device="keyboard" aria-pressed="true">Keyboard</button>
-      <button type="button" data-device="gamepad" aria-pressed="false">Controller</button>
-    </div>
-    <p id="device-note" class="note device-note" hidden></p>
+    <section class="group" aria-labelledby="speed-title">
+      <h3 id="speed-title" class="group-title">Speed</h3>
+      <div class="list">
+        <div class="list-row list-row--stacked">
+          <span id="game-speed-label">Game Speed</span>
+          <div id="game-speed" class="segmented" role="group" aria-labelledby="game-speed-label"></div>
+        </div>
+        <div class="list-row list-row--stacked">
+          <span id="fast-speed-label">Fast Forward (While Held)</span>
+          <div id="fast-speed" class="segmented" role="group" aria-labelledby="fast-speed-label"></div>
+        </div>
+      </div>
+    </section>
 
-    <div id="bindings" class="list" role="list"></div>
+    <section class="group" aria-labelledby="controls-title">
+      <h3 id="controls-title" class="group-title">Controls</h3>
+      <div class="segmented" role="group" aria-label="Input device">
+        <button type="button" data-device="keyboard" aria-pressed="true">Keyboard</button>
+        <button type="button" data-device="gamepad" aria-pressed="false">Controller</button>
+        <button type="button" data-device="touch" aria-pressed="false" hidden>Touch</button>
+      </div>
+      <p id="device-note" class="note device-note" hidden></p>
+
+      <div id="bindings" class="list" role="list"></div>
+      <div id="touch-pane" class="list" hidden>
+        <label class="list-row">
+          <span>On-Screen Controls</span>
+          <input id="touch-visible" class="switch" type="checkbox" role="switch">
+        </label>
+        <button id="edit-layout" class="list-row list-row--action" type="button">Edit Layout</button>
+      </div>
+    </section>
 
     <div class="list">
       <button id="restore" class="list-row list-row--action" type="button">Restore Defaults</button>

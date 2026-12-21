@@ -207,7 +207,95 @@ progress::-moz-progress-bar { background: var(--accent); }
     fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round;
 }
 
-/* ---------- Controls sheet ---------- */
+/* ---------- On-screen controls (touch.js) ---------- */
+/* Portrait phones: the game sits at the top and the controls take the space below it. */
+@media (orientation: portrait) {
+    .has-touch-controls .play { place-items: start center; padding-top: max(56px, env(safe-area-inset-top)); }
+}
+.play { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+
+.touch {
+    position: absolute;
+    inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left);
+    --touch-scale: 1;
+}
+.touch-control {
+    position: absolute;
+    display: grid;
+    place-items: center;
+    transform: translate(-50%, -50%);
+    color: rgba(255, 255, 255, 0.9);
+    background: rgba(255, 255, 255, 0.14);
+    border: 1px solid rgba(255, 255, 255, 0.22);
+    -webkit-backdrop-filter: blur(12px);
+    backdrop-filter: blur(12px);
+    font: 600 calc(1.25rem * var(--touch-scale)) / 1 var(--font);
+    pointer-events: auto;
+}
+.touch-control--held { background: rgba(255, 255, 255, 0.38); }
+.touch-control--a, .touch-control--b {
+    width: calc(68px * var(--touch-scale));
+    height: calc(68px * var(--touch-scale));
+    border-radius: 50%;
+}
+.touch-control--l, .touch-control--r {
+    width: calc(84px * var(--touch-scale));
+    height: calc(44px * var(--touch-scale));
+    border-radius: 12px;
+}
+.touch-control--start, .touch-control--select {
+    min-width: calc(76px * var(--touch-scale));
+    height: calc(44px * var(--touch-scale));
+    padding: 0 12px;
+    border-radius: 999px;
+    font-size: calc(0.875rem * var(--touch-scale));
+}
+.touch-control--fast {
+    width: calc(52px * var(--touch-scale));
+    height: calc(52px * var(--touch-scale));
+    border-radius: 50%;
+}
+.touch-control--fast svg { width: 55%; height: 55%; fill: currentColor; }
+.touch-control--dpad {
+    width: calc(148px * var(--touch-scale));
+    height: calc(148px * var(--touch-scale));
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.08);
+}
+.dpad-arm { position: absolute; width: 0; height: 0; border-style: solid; border-color: transparent; }
+.dpad-arm--up { top: 14%; border-width: 0 11px 16px; border-bottom-color: currentColor; }
+.dpad-arm--down { bottom: 14%; border-width: 16px 11px 0; border-top-color: currentColor; }
+.dpad-arm--left { left: 14%; border-width: 11px 16px 11px 0; border-right-color: currentColor; }
+.dpad-arm--right { right: 14%; border-width: 11px 0 11px 16px; border-left-color: currentColor; }
+
+/* Edit Layout: the controls get a dashed outline and follow the finger (as in gbajs3). */
+.touch--editing .touch-control { border: 2px dashed var(--accent); cursor: grab; }
+.touch-edit {
+    position: absolute;
+    top: max(12px, env(safe-area-inset-top));
+    left: 50%;
+    transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 6px 8px 6px 16px;
+    border-radius: 999px;
+    color: #ffffff;
+    z-index: 2;
+}
+.touch-edit .btn--plain { color: #ffffff; min-height: 44px; }
+.touch-size { display: flex; align-items: center; gap: 10px; font-size: 0.9375rem; }
+.touch-size input { width: 120px; accent-color: var(--accent); }
+
+.glass {
+    background: var(--glass-bg);
+    -webkit-backdrop-filter: blur(24px) saturate(180%);
+    backdrop-filter: blur(24px) saturate(180%);
+    border: 0.5px solid var(--glass-border);
+}
+.toolbar { z-index: 2; }
+
+/* ---------- Settings sheet ---------- */
 .sheet {
     width: min(100vw - 24px, 440px);
     max-height: min(100dvh - 24px, 760px);
@@ -292,6 +380,45 @@ progress::-moz-progress-bar { background: var(--accent); }
 .list-row--action { color: var(--accent-text); }
 .list-row--destructive { color: var(--red-text); }
 
+.list-row--stacked { flex-direction: column; align-items: stretch; gap: 8px; cursor: default; }
+.list-row--stacked:hover { background: none; }
+
+.group { display: grid; gap: 8px; }
+.group-title {
+    margin: 0 16px;
+    font-size: 0.8125rem;
+    font-weight: 400;
+    text-transform: uppercase;
+    color: var(--label-2);
+}
+
+.switch {
+    appearance: none;
+    position: relative;
+    flex: none;
+    width: 51px;
+    height: 31px;
+    margin: 0;
+    border-radius: 999px;
+    background: var(--segment-track);
+    cursor: pointer;
+    transition: background 0.2s;
+}
+.switch::after {
+    content: "";
+    position: absolute;
+    top: 2px;
+    left: 2px;
+    width: 27px;
+    height: 27px;
+    border-radius: 50%;
+    background: #ffffff;
+    box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+    transition: transform 0.2s var(--ease-sheet);
+}
+.switch:checked { background: #34c759; }
+.switch:checked::after { transform: translateX(20px); }
+
 .binding { color: var(--label-2); }
 .binding--listening { color: var(--accent-text); }
 
@@ -300,6 +427,7 @@ progress::-moz-progress-bar { background: var(--accent); }
 }
 
 @media (prefers-reduced-transparency: reduce) {
-    .toolbar { background: #1c1c1e; -webkit-backdrop-filter: none; backdrop-filter: none; }
+    .toolbar, .touch-edit { background: #1c1c1e; -webkit-backdrop-filter: none; backdrop-filter: none; }
+    .touch-control { background: rgba(60, 60, 64, 0.85); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 .sheet:focus-visible { outline: none; }

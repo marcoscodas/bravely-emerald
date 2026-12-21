@@ -55,16 +55,32 @@ the ROM again. Without them the page says it cannot read a ROM yet, or that the 
 
 ## Playing
 
-The play screen shows the game and two buttons that hide when the pointer is still: Controls (also
-Esc) and Full Screen. Controls is a sheet that maps the ten GBA buttons to keys and to controller
-buttons; Cancel drops the changes and Done keeps them in `localStorage`. A key already in use swaps
-places, so no key drives two buttons. The game pauses while the sheet is open or the tab is hidden.
-Default keys: arrows, Z = A, X = B, Return = Start, Backspace = Select, A = L, S = R; on a controller,
-the standard layout plus the left stick. `src/input.js` reads the keyboard and the Gamepad API and
-hands the held-button mask to the engine (`WebInput_SetButtons`); the engine reads no input itself.
+The play screen shows the game and two buttons that hide when the pointer is still: Settings (also
+Esc) and Full Screen (hidden where the browser has no Fullscreen API, as on iPhone). Settings is a
+sheet with the game speed and the controls; Cancel drops the changes and Done keeps them in
+`localStorage`. The game pauses while the sheet is open or the tab is hidden.
+
+- **Speed.** Game Speed (0.5x to 3x) applies all the time; Fast Forward runs the game at its own
+  speed (1.5x to 8x, 3x by default) while its key or button is held. The game is silent at any speed
+  but 1x. The engine runs frames back to back when they are due and shows the latest one per display
+  refresh (`WebPlatform_SetSpeed`); a phone four times slower than a laptop still reaches about 9x.
+- **Keyboard and controller.** Maps the ten GBA buttons and Fast Forward. A key already in use swaps
+  places, so no key drives two buttons. Default keys: arrows, Z = A, X = B, Return = Start,
+  Backspace = Select, A = L, S = R, Space = Fast Forward; on a controller, the standard layout plus
+  the left stick, and the right trigger for Fast Forward.
+- **Touch.** On phones and tablets the page shows a D-pad, the GBA buttons and Fast Forward over the
+  game (`src/touch.js`); several fingers work at once and a finger can slide between buttons. Edit
+  Layout lets the player drag them and set their size, with one layout for portrait and one for
+  landscape. The behaviour follows EmulatorJS (mobile check, D-pad dead centre and 35 to 55 degree
+  diagonals, 3x fast forward) and gbajs3 (dragging in an edit mode, a layout per orientation),
+  re-implemented rather than copied.
+
+`src/input.js` reads the keyboard, the Gamepad API and the on-screen controls and hands the
+held-button mask to the engine (`WebInput_SetButtons`); the engine reads no input itself.
 
 Saves and the platform settings go to `/userdata`, an IDBFS mount kept in IndexedDB, so they survive
-reloads. Remove Game Files clears the game files only, not the save.
+reloads and closing the browser; the engine writes them back after every save. Remove Game Files
+clears the game files only, not the save.
 
 How it is put together:
 
@@ -82,6 +98,11 @@ How it is put together:
   aborts, where x86 lets it pass. Three places needed a fix (`GetMonData2`/`GetBoxMonData2` aliases,
   the GameCube multiboot stubs, a missing prototype in `party_menu.c`), and two assembler details
   (`.ifc` in `trainerbattle_*`, `STR_VAR_*` values in a web-only prelude).
+- **Calls through a pointer of another type.** The game calls every script special as
+  `u16 (*)(void)` though most return nothing, and casts a few callbacks (the player's movement
+  callback, the m4a placeholders, both now given their real signatures). WebAssembly traps on such an
+  indirect call; the link uses `-sEMULATE_FUNCTION_POINTER_CASTS`, which adapts them at run time for
+  under 3% of the frame time.
 
 ## Tests
 

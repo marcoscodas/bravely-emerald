@@ -1,28 +1,18 @@
-// End-to-end test of the play screen and the Controls sheet, against a fake engine module that
+// End-to-end test of the play screen and the Settings sheet, against a fake engine module that
 // records what the page sends it. Uses a synthetic ROM and table (no game data).
 // Original code for the web build (MIT).
 
 import { expect, test } from '@playwright/test';
 
+import { FAKE_ENGINE, lastCall } from './fake_engine.mjs';
 import { BLOBS, makeRom, makeTable } from './synthetic_rom.mjs';
 
 const rom = makeRom();
 const table = makeTable(rom);
 const romFile = { name: 'emerald.gba', mimeType: 'application/octet-stream', buffer: Buffer.from(rom) };
 
-const FAKE_ENGINE = `
-export default async function createEngine(options) {
-    const module = { HEAPU8: new Uint8Array(0x4000) };
-    for (const run of options.preRun ?? []) run(module);
-    const calls = (globalThis.engineCalls = { buttons: [], paused: [], heap: module.HEAPU8 });
-    return {
-        _WebInput_SetButtons: (mask) => calls.buttons.push(mask),
-        _WebPlatform_SetPaused: (paused) => calls.paused.push(paused),
-    };
-}`;
-
-const lastButtons = (page) => page.evaluate(() => globalThis.engineCalls.buttons.at(-1));
-const lastPaused = (page) => page.evaluate(() => globalThis.engineCalls.paused.at(-1));
+const lastButtons = (page) => lastCall(page, 'buttons');
+const lastPaused = (page) => lastCall(page, 'paused');
 
 test.beforeEach(async ({ page }) => {
     await page.route('**/offsets/emerald.json', (route) => route.fulfill({ json: table }));
@@ -96,4 +86,38 @@ test('swaps a key already in use, and Cancel drops the change', async ({ page })
     await page.locator('[data-device="gamepad"]').click();
     await expect(page.locator('#bindings [data-button="START"]')).toContainText('Menu');
     await expect(page.locator('#device-note')).toContainText('Connect a controller');
+});
+
+test('runs faster while Fast Forward is held, at the speeds chosen in Settings, and keeps them', async ({ page }) => {
+    await page.goto('/');
+    await page.locator('#rom-input').setInputFiles(romFile);
+    await expect(page.locator('#status')).toHaveAttribute('data-state', 'playing');
+    await page.waitForFunction(() => globalThis.engineCalls);
+    const lastSpeed = () => lastCall(page, 'speed');
+    await expect.poll(lastSpeed).toBe(1);
+
+    await page.keyboard.down('Space');
+    await expect.poll(lastSpeed).toBe(3);
+    await expect.poll(() => lastButtons(page)).toBe(0);
+    await page.keyboard.up('Space');
+    await expect.poll(lastSpeed).toBe(1);
+
+    await page.locator('#open-settings').click();
+    await expect(page.locator('#bindings [data-button="FAST"]')).toContainText('Space');
+    await page.locator('#game-speed [data-speed="2"]').click();
+    await page.locator('#fast-speed [data-speed="8"]').click();
+    await expect(page.locator('#game-speed [data-speed="2"]')).toHaveAttribute('aria-pressed', 'true');
+    await page.locator('#settings-done').click();
+    await expect.poll(lastSpeed).toBe(2);
+    await page.keyboard.down('Space');
+    await expect.poll(lastSpeed).toBe(8);
+    await page.keyboard.up('Space');
+
+    await page.reload();
+    await page.waitForFunction(() => globalThis.engineCalls);
+    await expect.poll(lastSpeed).toBe(2);
+    // Off a phone there are no on-screen controls and no Touch tab.
+    await expect(page.locator('#touch')).toBeHidden();
+    await page.locator('#open-settings').click();
+    await expect(page.locator('[data-device="touch"]')).toBeHidden();
 });

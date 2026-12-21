@@ -4,8 +4,10 @@
  * One thread. The game runs AgbMain() on the browser's main thread under Asyncify: each
  * VBlankIntrWait() draws the frame with the software PPU (gba_fast_draw.c, which also runs the
  * per-line VCount/HBlank events and so the m4a mixer), presents it, raises the VBlank interrupt,
- * and sleeps until the next 1/60 s, which hands control back to the browser. Input comes from the
- * page (WebInput_SetButtons), which owns the player's key and gamepad bindings.
+ * and sleeps until the next frame is due, which hands control back to the browser. The page sets
+ * the speed (WebPlatform_SetSpeed): above 1x frames come sooner, several run between two returns
+ * to the browser, and only the latest one of each display refresh is shown. Input comes from the
+ * page (WebInput_SetButtons), which owns the player's key, gamepad and touch bindings.
  * Saves (the 128 KB flash) and the platform settings live in /userdata, an IDBFS mount kept in
  * IndexedDB (web_pre.js mounts it and loads it before main()).
  * The HD-2D layer (voxel world, native UI) is not part of this build; web_hooks.c answers its
@@ -46,6 +48,11 @@
 #define WEB_MAX_AUDIO_FLOATS 8192
 #define VBLANK_INTR_INDEX 4
 #define WEB_PAUSE_POLL_MS 50
+#define WEB_MIN_SPEED 0.25
+#define WEB_MAX_SPEED 16.0
+// Above 1x, frames that are already late run back to back for at most this long before the game
+// hands control back to the browser (input, painting).
+#define WEB_MAX_BURST_MS 12.0
 
 static SDL_Window *sWindow;
 static SDL_Renderer *sRenderer;
@@ -57,6 +64,9 @@ static uint32_t sFrameRgba[FRAME_LINE_WIDTH * DISPLAY_HEIGHT];
 static uint16_t sHeldButtons;
 static bool sPaused;
 static double sNextFrameMs;
+static double sSpeed = 1.0;
+static double sLastYieldMs;
+static double sLastShownMs;
 
 struct SiiRtcInfo internalClock;
 
@@ -152,8 +162,8 @@ bool8 Platform_IsVoxelOverworldActive(void)
 
 void Platform_QueueAudio(float *audioBuffer, u32 bufferSizeBytes)
 {
-    if (sAudioDevice == 0 || audioBuffer == NULL || bufferSizeBytes == 0)
-        return;
+    if (sAudioDevice == 0 || audioBuffer == NULL || bufferSizeBytes == 0 || sSpeed != 1.0)
+        return; // sped up or slowed down, the music would only stutter
     const uint32_t frameBytes = (WEB_AUDIO_RATE / 60) * 2 * sizeof(float);
     if (SDL_GetQueuedAudioSize(sAudioDevice) > WEB_AUDIO_MAX_QUEUED_FRAMES * frameBytes)
         return; // behind after a hitch: drop the newest frame rather than click
@@ -212,6 +222,22 @@ EMSCRIPTEN_KEEPALIVE void WebPlatform_SetPaused(int32_t paused)
     sPaused = paused != 0;
 }
 
+/**
+ * @brief Sets how fast the game runs: 1 is the GBA's 60 frames a second, 2 twice that.
+ * @param speed multiplier, clamped to 0.25..16. The game sound plays only at 1x.
+ */
+EMSCRIPTEN_KEEPALIVE void WebPlatform_SetSpeed(double speed)
+{
+    if (!(speed >= WEB_MIN_SPEED))
+        speed = WEB_MIN_SPEED;
+    if (speed > WEB_MAX_SPEED)
+        speed = WEB_MAX_SPEED;
+    sSpeed = speed;
+    sNextFrameMs = 0;
+    if (sAudioDevice != 0 && speed != 1.0)
+        SDL_ClearQueuedAudio(sAudioDevice);
+}
+
 static void DrainEvents(void)
 {
     SDL_Event event;
@@ -230,6 +256,10 @@ u16 Platform_GetKeyInput(void)
 static void PresentFrame(void)
 {
     DrawFrame(sFrame555); // also runs this frame's VCount (audio mixing) and HBlank events
+    const double now = emscripten_get_now();
+    if (sSpeed > 1.0 && now - sLastShownMs < WEB_FRAME_MS)
+        return; // the display shows one frame per refresh; the others only need to run
+    sLastShownMs = now;
     for (uint32_t i = 0; i < FRAME_LINE_WIDTH * DISPLAY_HEIGHT; i++)
     {
         const uint16_t c = sFrame555[i];
@@ -242,19 +272,28 @@ static void PresentFrame(void)
     SDL_RenderPresent(sRenderer);
 }
 
-/** Sleeps until the next 1/60 s; the sleep is where the browser gets control back. */
+/**
+ * Waits until the next frame is due; a sleep is where the browser gets control back. A frame that
+ * is already due (above 1x) runs at once, unless the game has kept the browser waiting for
+ * WEB_MAX_BURST_MS.
+ */
 static void WaitForNextFrame(void)
 {
     const double now = emscripten_get_now();
     if (sNextFrameMs == 0 || now - sNextFrameMs > WEB_MAX_LATE_MS)
         sNextFrameMs = now; // first frame, or the tab was in the background: don't race to catch up
-    sNextFrameMs += WEB_FRAME_MS;
-    const double delay = sNextFrameMs - emscripten_get_now();
-    emscripten_sleep(delay > 0 ? (unsigned int)delay : 0);
+    sNextFrameMs += WEB_FRAME_MS / sSpeed;
+    const double delay = sNextFrameMs - now;
+    if (delay > 0 || now - sLastYieldMs >= WEB_MAX_BURST_MS)
+    {
+        emscripten_sleep(delay > 0 ? (unsigned int)delay : 0);
+        sLastYieldMs = emscripten_get_now();
+    }
     while (sPaused)
     {
         emscripten_sleep(WEB_PAUSE_POLL_MS);
         sNextFrameMs = 0;
+        sLastYieldMs = emscripten_get_now();
     }
 }
 

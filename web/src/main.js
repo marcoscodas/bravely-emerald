@@ -7,8 +7,9 @@ import { checkEmeraldHeader, sha1Hex } from './rom_check.js';
 import { isZip, romFromZip } from './rom_zip.js';
 import { extractAssets, validateTable } from './asset_pack.js';
 import { clearPack, loadPack, requestPersistence, savePack } from './pack_store.js';
-import { Input } from './input.js';
+import { currentSpeed, Input, loadSpeeds } from './input.js';
 import { ControlsSheet } from './settings.js';
+import { hasTouchScreen, isMobile, TouchControls } from './touch.js';
 
 const TABLE_URL = 'offsets/emerald.json';
 const ENGINE_URL = '../engine/pokeemerald.mjs';
@@ -40,6 +41,7 @@ const ui = {
     play: document.getElementById('play'),
     canvas: document.getElementById('canvas'),
     toolbar: document.getElementById('toolbar'),
+    touch: document.getElementById('touch'),
     openSettings: document.getElementById('open-settings'),
     fullscreen: document.getElementById('fullscreen'),
 };
@@ -114,17 +116,42 @@ async function startGame(pack) {
         if (on) paused.add(reason); else paused.delete(reason);
         engine?._WebPlatform_SetPaused(paused.size > 0 ? 1 : 0);
     };
-    const input = new Input({ onMask: (mask) => engine?._WebInput_SetButtons(mask) });
+    let speeds = loadSpeeds();
+    let fastHeld = false;
+    const applySpeed = () => engine?._WebPlatform_SetSpeed(currentSpeed(speeds, fastHeld));
+    const input = new Input({
+        onMask: (mask) => engine?._WebInput_SetButtons(mask),
+        onFast: (held) => {
+            fastHeld = held;
+            applySpeed();
+        },
+    });
+    const touch = isMobile() || hasTouchScreen()
+        ? new TouchControls({ root: ui.touch, input, onEditChange: (editing) => {
+            setPaused('edit', editing);
+            ui.toolbar.hidden = editing;
+        } })
+        : null;
+    touch?.show(touch.visible);
     const sheet = new ControlsSheet({
         input,
+        touch,
+        speeds,
+        onSpeeds: (next) => {
+            speeds = next;
+            applySpeed();
+        },
         onOpenChange: (open) => {
             setPaused('sheet', open);
+            if (open) touch?.release();
             if (!open) ui.canvas.focus();
         },
         onRemoveFiles: removeGameFiles,
     });
 
     ui.openSettings.addEventListener('click', () => sheet.open());
+    // Safari on iPhone has no Fullscreen API for a page; there the button would do nothing.
+    ui.fullscreen.hidden = !document.fullscreenEnabled;
     ui.fullscreen.addEventListener('click', () => {
         if (document.fullscreenElement) {
             document.exitFullscreen();
@@ -169,6 +196,7 @@ async function startGame(pack) {
     });
     engine._WebPlatform_SetPaused(paused.size > 0 ? 1 : 0);
     engine._WebInput_SetButtons(Math.max(input.mask, 0));
+    applySpeed();
 }
 
 function watchPicker(table, tableId) {

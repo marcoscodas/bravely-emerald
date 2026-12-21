@@ -1,0 +1,338 @@
+// On-screen controls of the web build, shown on phones and tablets: a D-pad, the GBA buttons and
+// Fast Forward over the play screen. Several fingers work at once and a finger can slide from one
+// button to another. In Edit Layout the player drags the controls where they like and sets their
+// size; the layout is kept in localStorage, one for portrait and one for landscape.
+//
+// The behaviour follows two open-source browser emulators, re-implemented here rather than copied:
+// EmulatorJS (GPL-3.0, https://github.com/EmulatorJS/EmulatorJS, data/src/frontend.js) for the
+// mobile check, on by default on phones, and the D-pad's dead centre and 35 to 55 degree diagonals;
+// gbajs3 (BSD-2-Clause, https://github.com/thenick775/gbajs3, components/controls/) for dragging
+// the controls in an edit mode with dashed outlines, and a layout per orientation.
+// Runs on the page's main thread. Original code for the web build (MIT).
+
+import { BUTTONS } from './input.js';
+
+const LAYOUT_KEY = 'bravely-emerald.touch-layout.v1';
+const BIT = Object.fromEntries(BUTTONS.map((b) => [b.id, b.bit]));
+/** A touch this close to the D-pad's centre (as a share of its radius) presses no direction. */
+const DPAD_DEAD_ZONE = 0.12;
+/** Between these angles from an axis, in degrees, a D-pad touch presses both directions. */
+const DIAGONAL_FROM = 35;
+const DIAGONAL_TO = 55;
+export const TOUCH_SIZES = { min: 0.7, max: 1.5, step: 0.05 };
+
+/** The on-screen controls and the text each one shows. */
+export const TOUCH_CONTROLS = [
+    { id: 'DPAD', label: '' },
+    { id: 'A', label: 'A' },
+    { id: 'B', label: 'B' },
+    { id: 'L', label: 'L' },
+    { id: 'R', label: 'R' },
+    { id: 'SELECT', label: 'Select' },
+    { id: 'START', label: 'Start' },
+    { id: 'FAST', label: 'Fast Forward' },
+];
+
+/** Where each control's centre sits, as a share of the play screen's width (x) and height (y). */
+export const DEFAULT_LAYOUT = Object.freeze({
+    size: 1,
+    visible: null,
+    portrait: Object.freeze({
+        DPAD: { x: 0.23, y: 0.76 }, A: { x: 0.86, y: 0.72 }, B: { x: 0.68, y: 0.8 },
+        L: { x: 0.12, y: 0.57 }, R: { x: 0.88, y: 0.57 }, SELECT: { x: 0.38, y: 0.94 },
+        START: { x: 0.62, y: 0.94 }, FAST: { x: 0.5, y: 0.57 },
+    }),
+    landscape: Object.freeze({
+        DPAD: { x: 0.1, y: 0.68 }, A: { x: 0.93, y: 0.6 }, B: { x: 0.85, y: 0.76 },
+        L: { x: 0.07, y: 0.14 }, R: { x: 0.93, y: 0.14 }, SELECT: { x: 0.06, y: 0.94 },
+        START: { x: 0.94, y: 0.94 }, FAST: { x: 0.93, y: 0.38 },
+    }),
+});
+
+/** Whether the page runs on a phone or tablet (iPadOS reports itself as a Mac with touch). */
+export function isMobile(nav = globalThis.navigator) {
+    const agent = nav?.userAgent ?? '';
+    return /android|iphone|ipod|ipad|mobile|silk|kindle|playbook/i.test(agent)
+        || (/Macintosh/.test(agent) && (nav?.maxTouchPoints ?? 0) > 1);
+}
+
+/** Whether the device has a touch screen at all (also touch laptops). */
+export function hasTouchScreen(nav = globalThis.navigator) {
+    return (nav?.maxTouchPoints ?? 0) > 0;
+}
+
+/** Whether the on-screen controls show: the player's choice, or on by default on phones and tablets. */
+export function controlsVisible(layout, nav = globalThis.navigator) {
+    return typeof layout.visible === 'boolean' ? layout.visible : isMobile(nav);
+}
+
+function clamp(value, low, high) {
+    return Math.min(high, Math.max(low, value));
+}
+
+function copyLayout(source) {
+    return {
+        size: source.size,
+        visible: source.visible,
+        portrait: Object.fromEntries(Object.entries(source.portrait).map(([id, p]) => [id, { ...p }])),
+        landscape: Object.fromEntries(Object.entries(source.landscape).map(([id, p]) => [id, { ...p }])),
+    };
+}
+
+/** Reads the saved layout, keeping the default for anything missing or out of range. */
+export function loadLayout(storage = globalThis.localStorage) {
+    const layout = copyLayout(DEFAULT_LAYOUT);
+    let saved = null;
+    try {
+        saved = JSON.parse(storage?.getItem(LAYOUT_KEY) ?? 'null');
+    } catch {
+        saved = null;
+    }
+    if (typeof saved?.visible === 'boolean') {
+        layout.visible = saved.visible;
+    }
+    if (Number.isFinite(saved?.size)) {
+        layout.size = clamp(saved.size, TOUCH_SIZES.min, TOUCH_SIZES.max);
+    }
+    for (const orientation of ['portrait', 'landscape']) {
+        for (const { id } of TOUCH_CONTROLS) {
+            const p = saved?.[orientation]?.[id];
+            if (Number.isFinite(p?.x) && Number.isFinite(p?.y)) {
+                layout[orientation][id] = { x: clamp(p.x, 0, 1), y: clamp(p.y, 0, 1) };
+            }
+        }
+    }
+    return layout;
+}
+
+export function saveLayout(layout, storage = globalThis.localStorage) {
+    storage.setItem(LAYOUT_KEY, JSON.stringify(layout));
+}
+
+/**
+ * The directions a touch on the D-pad presses, from its offset to the D-pad's centre (dx, dy; y
+ * grows downwards) and the D-pad's radius. A touch near an axis presses that direction; one 35 to
+ * 55 degrees from the axes presses both, so diagonals need a deliberate touch.
+ */
+export function dpadMask(dx, dy, radius) {
+    if (Math.hypot(dx, dy) < radius * DPAD_DEAD_ZONE) {
+        return 0;
+    }
+    const fromHorizontal = Math.atan2(Math.abs(dy), Math.abs(dx)) * (180 / Math.PI);
+    const horizontal = dx < 0 ? BIT.LEFT : BIT.RIGHT;
+    const vertical = dy < 0 ? BIT.UP : BIT.DOWN;
+    if (fromHorizontal < DIAGONAL_FROM) {
+        return horizontal;
+    }
+    if (fromHorizontal > DIAGONAL_TO) {
+        return vertical;
+    }
+    return horizontal | vertical;
+}
+
+export class TouchControls {
+    /**
+     * @param {object} options
+     * @param {HTMLElement} options.root the overlay that holds the controls
+     * @param {import('./input.js').Input} options.input
+     * @param {(editing: boolean) => void} options.onEditChange
+     */
+    constructor({ root, input, onEditChange }) {
+        this.root = root;
+        this.input = input;
+        this.onEditChange = onEditChange;
+        this.layout = loadLayout();
+        this.editing = false;
+        this.pointers = new Map();
+        this.portrait = matchMedia('(orientation: portrait)');
+        this.controls = new Map();
+        this.editBar = document.getElementById('touch-edit');
+        this.sizeInput = document.getElementById('touch-size');
+
+        for (const { id, label } of TOUCH_CONTROLS) {
+            const control = document.createElement('div');
+            control.className = `touch-control touch-control--${id.toLowerCase()}`;
+            control.dataset.control = id;
+            control.setAttribute('aria-hidden', 'true');
+            if (id === 'DPAD') {
+                for (const arm of ['up', 'right', 'down', 'left']) {
+                    const span = document.createElement('span');
+                    span.className = `dpad-arm dpad-arm--${arm}`;
+                    control.append(span);
+                }
+            } else if (id === 'FAST') {
+                control.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 6l7 6-7 6zM13 6l7 6-7 6z"/></svg>';
+            } else {
+                control.textContent = label;
+            }
+            this.controls.set(id, control);
+            root.append(control);
+        }
+
+        for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) {
+            root.addEventListener(type, (event) => this.onPointer(event));
+        }
+        root.addEventListener('contextmenu', (event) => event.preventDefault());
+        this.portrait.addEventListener('change', () => this.place());
+        addEventListener('resize', () => this.place());
+
+        this.sizeInput.min = String(TOUCH_SIZES.min);
+        this.sizeInput.max = String(TOUCH_SIZES.max);
+        this.sizeInput.step = String(TOUCH_SIZES.step);
+        this.sizeInput.addEventListener('input', () => {
+            this.layout.size = clamp(Number(this.sizeInput.value), TOUCH_SIZES.min, TOUCH_SIZES.max);
+            this.place();
+        });
+        document.getElementById('touch-reset').addEventListener('click', () => {
+            this.layout = copyLayout(DEFAULT_LAYOUT);
+            this.sizeInput.value = String(this.layout.size);
+            this.place();
+        });
+        document.getElementById('touch-done').addEventListener('click', () => this.stopEditing());
+        this.place();
+    }
+
+    get orientation() {
+        return this.portrait.matches ? 'portrait' : 'landscape';
+    }
+
+    show(visible) {
+        this.root.hidden = !visible;
+        document.body.classList.toggle('has-touch-controls', visible);
+        this.place();
+    }
+
+    get visible() {
+        return controlsVisible(this.layout);
+    }
+
+    /** Whether the controls show when the player has not chosen: on phones and tablets. */
+    get defaultVisible() {
+        return isMobile();
+    }
+
+    /** Applies the settings' choices: whether the controls show, and maybe the default layout. */
+    apply({ visible, restore }) {
+        if (restore) {
+            this.layout = copyLayout(DEFAULT_LAYOUT);
+        }
+        this.layout.visible = visible;
+        saveLayout(this.layout);
+        this.release();
+        this.show(this.visible);
+    }
+
+    place() {
+        this.root.style.setProperty('--touch-scale', String(this.layout.size));
+        const spots = this.layout[this.orientation];
+        for (const [id, control] of this.controls) {
+            control.style.left = `${spots[id].x * 100}%`;
+            control.style.top = `${spots[id].y * 100}%`;
+        }
+    }
+
+    startEditing() {
+        this.release();
+        this.editing = true;
+        this.sizeInput.value = String(this.layout.size);
+        this.root.classList.add('touch--editing');
+        this.editBar.hidden = false;
+        this.onEditChange(true);
+    }
+
+    stopEditing() {
+        this.editing = false;
+        this.pointers.clear();
+        this.root.classList.remove('touch--editing');
+        this.editBar.hidden = true;
+        saveLayout(this.layout);
+        this.onEditChange(false);
+    }
+
+    /** Lets go of every held control. */
+    release() {
+        this.pointers.clear();
+        this.input.setTouch(0, false);
+    }
+
+    controlAt(x, y) {
+        const element = document.elementFromPoint(x, y);
+        return element instanceof Element ? element.closest('[data-control]') : null;
+    }
+
+    onPointer(event) {
+        if (event.pointerType === 'mouse' && !this.editing) {
+            return;
+        }
+        event.preventDefault();
+        if (this.editing) {
+            this.onEditPointer(event);
+            return;
+        }
+        if (event.type === 'pointerup' || event.type === 'pointercancel') {
+            this.pointers.delete(event.pointerId);
+        } else if (event.type === 'pointerdown' || this.pointers.has(event.pointerId)) {
+            this.pointers.set(event.pointerId, this.controlAt(event.clientX, event.clientY) ? event : null);
+            if (event.type === 'pointerdown') {
+                this.root.setPointerCapture?.(event.pointerId);
+            }
+        }
+        this.update();
+    }
+
+    /** Works out the held buttons from where each finger is now. */
+    update() {
+        let mask = 0;
+        let fast = false;
+        for (const point of this.pointers.values()) {
+            const control = point && this.controlAt(point.clientX, point.clientY);
+            const id = control?.dataset.control;
+            if (id === 'DPAD') {
+                const box = control.getBoundingClientRect();
+                mask |= dpadMask(point.clientX - (box.left + box.width / 2),
+                    point.clientY - (box.top + box.height / 2), box.width / 2);
+            } else if (id === 'FAST') {
+                fast = true;
+            } else if (id) {
+                mask |= BIT[id];
+            }
+        }
+        for (const [id, control] of this.controls) {
+            const held = id === 'DPAD' ? (mask & (BIT.UP | BIT.DOWN | BIT.LEFT | BIT.RIGHT)) !== 0
+                : id === 'FAST' ? fast : (mask & BIT[id]) !== 0;
+            control.classList.toggle('touch-control--held', held);
+        }
+        this.input.setTouch(mask, fast);
+    }
+
+    onEditPointer(event) {
+        if (event.type === 'pointerdown') {
+            const control = this.controlAt(event.clientX, event.clientY);
+            if (!control) {
+                return;
+            }
+            const box = control.getBoundingClientRect();
+            this.pointers.set(event.pointerId, {
+                id: control.dataset.control,
+                grabX: event.clientX - (box.left + box.width / 2),
+                grabY: event.clientY - (box.top + box.height / 2),
+            });
+            this.root.setPointerCapture?.(event.pointerId);
+            return;
+        }
+        const drag = this.pointers.get(event.pointerId);
+        if (!drag) {
+            return;
+        }
+        if (event.type === 'pointermove') {
+            const area = this.root.getBoundingClientRect();
+            this.layout[this.orientation][drag.id] = {
+                x: clamp((event.clientX - drag.grabX - area.left) / area.width, 0, 1),
+                y: clamp((event.clientY - drag.grabY - area.top) / area.height, 0, 1),
+            };
+            this.place();
+        } else {
+            this.pointers.delete(event.pointerId);
+        }
+    }
+}
