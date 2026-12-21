@@ -34,6 +34,7 @@
 #include "cgb_audio.h"
 #include "platform/dma.h"
 #include "platform/framedraw.h"
+#include "web_state.h"
 
 #define WEB_SCALE 3
 #define WEB_AUDIO_RATE 48000
@@ -306,7 +307,18 @@ void VBlankIntrWait(void)
     if (REG_IE & INTR_FLAG_VBLANK)
         gIntrTable[VBLANK_INTR_INDEX]();
     REG_DISPSTAT &= ~INTR_FLAG_VBLANK;
+    WebState_Service();   // quick save and load, between two frames
     WaitForNextFrame();
+}
+
+// The 2D picture is drawn into memory and uploaded whole every frame: nothing on the GPU to keep.
+void WebState_DropGpu(bool release)
+{
+    (void)release;
+}
+
+void WebState_RebuildGpu(void)
+{
 }
 
 void SoftReset(u32 resetFlags)

@@ -56,9 +56,11 @@ the ROM again. Without them the page says it cannot read a ROM yet, or that the 
 ## Playing
 
 The play screen shows the game and two buttons that hide when the pointer is still: Settings (also
-Esc) and Full Screen (hidden where the browser has no Fullscreen API, as on iPhone). Settings is a
-sheet with the game speed and the controls; Cancel drops the changes and Done keeps them in
-`localStorage`. The game pauses while the sheet is open or the tab is hidden.
+Esc) and Full Screen (hidden where the browser has no Fullscreen API, as on iPhone). The canvas takes
+the game's own shape, 3:2 in the 2D build and 960:544 in the HD-2D one, so the picture fills it; bars
+remain only where the screen's shape differs. Settings is a sheet with the game speed, the controls,
+the saved games and Quick Save; Cancel drops the changes and Done keeps them in `localStorage`. The
+game pauses while the sheet is open or the tab is hidden.
 
 - **Speed.** Game Speed (0.5x to 3x) applies all the time; Fast Forward runs the game at its own
   speed (1.5x to 8x, 3x by default) while its key or button is held. The game is silent at any speed
@@ -74,6 +76,15 @@ sheet with the game speed and the controls; Cancel drops the changes and Done ke
   landscape. The behaviour follows EmulatorJS (mobile check, D-pad dead centre and 35 to 55 degree
   diagonals, 3x fast forward) and gbajs3 (dragging in an edit mode, a layout per orientation),
   re-implemented rather than copied.
+- **Saved games.** Lists the game's save files with their dates (three slots in the HD-2D build, one
+  in the 2D build), downloads one as a `.sav`, and imports a `.sav` from another emulator: the file
+  must be 128 KB with a signed save sector, the page asks before it replaces a slot, writes it through
+  the engine's file system and restarts the game (`src/saves.js`).
+- **Quick Save.** Three slots that save and load at any moment, battles and menus included. It is off
+  by default and asks before it turns on, because loading undoes the rules of a Nuzlocke run. Keys:
+  Shift+Option+1 to 3 saves (Shift+Alt on Windows) and Shift+1 to 3 loads; on a touch screen a
+  bookmark button opens the slots. Each slot can be downloaded and imported as a `.bequick` file
+  (`src/quick_state.js`, `src/quick_menu.js`).
 
 `src/input.js` reads the keyboard, the Gamepad API and the on-screen controls and hands the
 held-button mask to the engine (`WebInput_SetButtons`); the engine reads no input itself.
@@ -98,6 +109,14 @@ How it is put together:
   aborts, where x86 lets it pass. Three places needed a fix (`GetMonData2`/`GetBoxMonData2` aliases,
   the GameCube multiboot stubs, a missing prototype in `party_menu.c`), and two assembler details
   (`.ifc` in `trainerbattle_*`, `STR_VAR_*` values in a web-only prelude).
+- **Quick Save.** A slot is a copy of the engine's whole WebAssembly memory, up to the heap top,
+  gzipped into IndexedDB (about 70 MB in memory, 9 MB stored in the HD-2D build). The main loop calls
+  `WebState_Service()` between two frames, outside any Asyncify sleep (Asyncify allocates each
+  sleep's data with malloc, so a copy taken during one could not go back); the page acts only there,
+  and puts a copy back only at the stack depth it was taken at. WebGL objects are outside the copy:
+  those made at power on are the same every time, and those made later (the 3D world, a few caches)
+  are deleted before a load and made again from the loaded state (`src/platform/web/web_state.c`).
+  A slot names the engine build (the offset table's SHA-1), and another build refuses it.
 - **Calls through a pointer of another type.** The game calls every script special as
   `u16 (*)(void)` though most return nothing, and casts a few callbacks (the player's movement
   callback, the m4a placeholders, both now given their real signatures). WebAssembly traps on such an
@@ -109,7 +128,7 @@ How it is put together:
 ```sh
 cd web
 npm ci
-npm test                                          # ROM check and extraction (node:test)
+npm test                                          # ROM check, extraction, controls, saves (node:test)
 python3 -I -m unittest discover -s ../tools/web   # holes, offset table, data converter
 npx playwright install chromium && npm run test:e2e  # the whole flow in headless Chromium
 ```

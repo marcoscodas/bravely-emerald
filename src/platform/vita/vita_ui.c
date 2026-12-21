@@ -1007,8 +1007,14 @@ static void RenderSaveScreen(uint16_t *dst, const size_t pitch)
     }
     else if (sSaveState == 1)
     {
+#ifdef PLATFORM_WEB
+        // The save lives in the browser (IndexedDB), not on a memory card
+        VitaUiArt_DrawStrAsciiCenter(dst, pitch, &sFullClip, VITA_FONT_SMALL,
+                                     VITA_L10N("SAVED IN THIS BROWSER!", "¡PARTIDA GUARDADA!"), 160, 140, UI_HP_GREEN, VITA_UI_NO_SHADOW);
+#else
         VitaUiArt_DrawStrAsciiCenter(dst, pitch, &sFullClip, VITA_FONT_SMALL,
                                      VITA_L10N("SAVED TO UX0:DATA/POKEVITA/!", "¡PARTIDA GUARDADA!"), 160, 140, UI_HP_GREEN, VITA_UI_NO_SHADOW);
+#endif
     }
 
     VitaUiPlate_Draw(dst, pitch, &sFullClip, 64, 168, 192, 28, 4, kPlateSage, VITA_PLATE_FOCUS, sBlinkPhase, 0);

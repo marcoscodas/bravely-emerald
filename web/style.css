@@ -153,6 +153,7 @@ progress::-moz-progress-bar { background: var(--accent); }
     cursor: pointer;
 }
 .btn--plain { background: none; color: var(--accent-text); padding: 0 8px; }
+.btn--plain:disabled { color: var(--label-3); cursor: default; }
 .btn--strong { font-weight: 600; }
 .btn--tinted-destructive { background: var(--fill-2); color: var(--red-text); justify-self: center; }
 
@@ -165,10 +166,12 @@ progress::-moz-progress-bar { background: var(--accent); }
     background: #000000;
 }
 
+/* The game's own shape (main.js sets --game-aspect): 3:2 in the 2D build, 960:544 in the HD-2D
+   one. The canvas fills the screen's width or height, whichever runs out first. */
 .play canvas {
-    width: min(100vw, 150dvh) !important;
+    width: min(100vw, calc(100dvh * var(--game-aspect, 1.5))) !important;
     height: auto !important;
-    aspect-ratio: 3 / 2;
+    aspect-ratio: var(--game-aspect, 1.5);
     image-rendering: pixelated;
     outline: none;
 }
@@ -256,6 +259,15 @@ progress::-moz-progress-bar { background: var(--accent); }
     border-radius: 50%;
 }
 .touch-control--fast svg { width: 55%; height: 55%; fill: currentColor; }
+.touch-control--state {
+    width: calc(44px * var(--touch-scale));
+    height: calc(44px * var(--touch-scale));
+    border-radius: 50%;
+}
+.touch-control--state svg {
+    width: 50%; height: 50%;
+    fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round;
+}
 .touch-control--dpad {
     width: calc(148px * var(--touch-scale));
     height: calc(148px * var(--touch-scale));
@@ -420,6 +432,34 @@ progress::-moz-progress-bar { background: var(--accent); }
 .switch:checked::after { transform: translateX(20px); }
 
 .binding { color: var(--label-2); }
+
+.group-note { margin: 0 16px; }
+.group-note[data-state="error"] { color: var(--red-text); }
+
+/* A saved game or quick-save slot: its name and date, then its actions. */
+.slot-row { cursor: default; padding-right: 8px; }
+.slot-row:hover { background: none; }
+.slot-text { display: grid; gap: 2px; min-width: 0; }
+.slot-detail { font-size: 0.9375rem; color: var(--label-2); }
+.slot-actions { display: flex; flex: none; }
+.slot-actions .btn { font-size: 0.9375rem; }
+
+/* ---------- Quick save on the play screen ---------- */
+.toast {
+    position: absolute;
+    left: 50%;
+    bottom: max(24px, env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    margin: 0;
+    padding: 10px 18px;
+    border-radius: 999px;
+    color: #ffffff;
+    font-size: 0.9375rem;
+    white-space: nowrap;
+    pointer-events: none;
+    z-index: 3;
+}
+.quick-sheet { width: min(100vw - 24px, 400px); }
 .binding--listening { color: var(--accent-text); }
 
 @media (prefers-reduced-motion: reduce) {
@@ -427,7 +467,7 @@ progress::-moz-progress-bar { background: var(--accent); }
 }
 
 @media (prefers-reduced-transparency: reduce) {
-    .toolbar, .touch-edit { background: #1c1c1e; -webkit-backdrop-filter: none; backdrop-filter: none; }
+    .toolbar, .touch-edit, .toast { background: #1c1c1e; -webkit-backdrop-filter: none; backdrop-filter: none; }
     .touch-control { background: rgba(60, 60, 64, 0.85); -webkit-backdrop-filter: none; backdrop-filter: none; }
 }
 .sheet:focus-visible { outline: none; }

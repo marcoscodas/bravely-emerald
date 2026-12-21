@@ -46,6 +46,7 @@
     </button>
   </div>
   <div id="touch" class="touch" hidden></div>
+  <p id="toast" class="toast glass" role="status" aria-live="polite" hidden></p>
   <div id="touch-edit" class="touch-edit glass" hidden>
     <label class="touch-size">
       <span>Size</span>
@@ -100,11 +101,43 @@
     <div class="list">
       <button id="restore" class="list-row list-row--action" type="button">Restore Defaults</button>
     </div>
+
+    <section class="group" aria-labelledby="saves-title">
+      <h3 id="saves-title" class="group-title">Saved Games</h3>
+      <div id="saved-games" class="list" role="list"></div>
+      <p id="saves-note" class="note group-note">Download a save to keep a copy, or import a .sav file from another
+        emulator. Importing restarts the game.</p>
+      <input id="save-import" class="visually-hidden" type="file" accept=".sav" tabindex="-1" aria-hidden="true">
+    </section>
+
+    <section class="group" aria-labelledby="quick-title">
+      <h3 id="quick-title" class="group-title">Quick Save</h3>
+      <div class="list">
+        <label class="list-row">
+          <span>Quick Save and Load</span>
+          <input id="quick-enabled" class="switch" type="checkbox" role="switch">
+        </label>
+        <div id="quick-slots" role="list" hidden></div>
+      </div>
+      <p id="quick-note" class="note group-note"></p>
+      <input id="quick-import" class="visually-hidden" type="file" accept=".bequick" tabindex="-1" aria-hidden="true">
+    </section>
     <div class="list">
       <button id="remove-files" class="list-row list-row--destructive" type="button">Remove Game Files</button>
     </div>
     <p class="note">Removing the game files keeps your save. You will be asked for the ROM again.</p>
   </form>
+</dialog>
+
+<dialog id="quick-menu" class="sheet quick-sheet" aria-labelledby="quick-menu-title" tabindex="-1">
+  <div class="sheet-body">
+    <header class="sheet-bar">
+      <span></span>
+      <h2 id="quick-menu-title" class="t-headline">Quick Save</h2>
+      <button id="quick-menu-close" class="btn btn--plain btn--strong" type="button">Done</button>
+    </header>
+    <div id="quick-menu-slots" class="list" role="list"></div>
+  </div>
 </dialog>
 </body>
 </html>

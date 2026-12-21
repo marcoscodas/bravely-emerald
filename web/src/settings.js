@@ -1,12 +1,58 @@
 // The Settings sheet: the game speed, the key or controller button each GBA button and Fast
-// Forward use, and on phones and tablets the on-screen controls' layout. Changes apply on Done and
-// are dropped on Cancel.
+// Forward use, on phones and tablets the on-screen controls' layout, the saved games and Quick
+// Save. Settings apply on Done and are dropped on Cancel; downloads and imports happen at once.
 // Runs on the page's main thread. Original code for the web build (MIT).
 
 import {
     BINDABLE, DEFAULT_BINDINGS, FAST_SPEEDS, GAME_SPEEDS, keyLabel, padLabel, rebind, saveBindings,
     saveSpeeds, speedLabel,
 } from './input.js';
+import { formatDate } from './saves.js';
+
+/** Whether shortcuts should be shown with Mac symbols. */
+export function isApple(nav = globalThis.navigator) {
+    return /Mac|iPhone|iPad/.test(nav?.platform || nav?.userAgent || '');
+}
+
+/** How the quick-save shortcuts read on this computer: Shift+Option+1 saves, Shift+1 loads. */
+export function quickKeys(apple = isApple()) {
+    return apple ? { save: '\u21e7\u2325', load: '\u21e7' } : { save: 'Shift+Alt+', load: 'Shift+' };
+}
+
+/**
+ * One saved game or slot: its name and date, and buttons such as Download and Import.
+ * @param {{name: string, detail: string, actions: {label: string, onClick: () => void, disabled?: boolean}[]}} row
+ */
+export function slotRow({ name, detail, actions }) {
+    const row = document.createElement('div');
+    row.className = 'list-row slot-row';
+    row.setAttribute('role', 'listitem');
+    const text = document.createElement('span');
+    text.className = 'slot-text';
+    const title = document.createElement('span');
+    title.textContent = name;
+    const date = document.createElement('span');
+    date.className = 'slot-detail';
+    date.textContent = detail;
+    text.append(title, date);
+    const buttons = document.createElement('span');
+    buttons.className = 'slot-actions';
+    for (const { label, onClick, disabled = false } of actions) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'btn btn--plain';
+        button.textContent = label;
+        button.disabled = disabled;
+        button.setAttribute('aria-label', `${label} ${name}`);
+        button.addEventListener('click', onClick);
+        buttons.append(button);
+    }
+    row.append(text, buttons);
+    return row;
+}
+
+const QUICK_WARNING = 'Quick Save lets you save and load at any moment, even in a battle. In a Nuzlocke run that '
+    + 'undoes the rules: loading brings back a fainted Pokémon.\n\nTurn on Quick Save?';
 
 export class ControlsSheet {
     /**
@@ -17,8 +63,24 @@ export class ControlsSheet {
      * @param {{game: number, fast: number}} options.speeds
      * @param {(speeds: {game: number, fast: number}) => void} options.onSpeeds
      * @param {import('./touch.js').TouchControls | null} options.touch
+     * @param {object} [options.savedGames] the game's save files (main.js): available, list,
+     *     download, check (a picked file, to its flash) and import
+     * @param {object} [options.quickSave] the quick-save slots (main.js): enabled, setEnabled, list,
+     *     download, import
      */
-    constructor({ input, onOpenChange, onRemoveFiles, speeds, onSpeeds, touch = null }) {
+    constructor({ input, onOpenChange, onRemoveFiles, speeds, onSpeeds, touch = null, savedGames = null, quickSave = null }) {
+        this.savedGames = savedGames;
+        this.quickSave = quickSave;
+        this.savesList = document.getElementById('saved-games');
+        this.savesNote = document.getElementById('saves-note');
+        this.savesNoteText = this.savesNote.textContent;
+        this.saveImport = document.getElementById('save-import');
+        this.quickEnabled = document.getElementById('quick-enabled');
+        this.quickSlots = document.getElementById('quick-slots');
+        this.quickNote = document.getElementById('quick-note');
+        this.quickImport = document.getElementById('quick-import');
+        this.quickDraft = false;
+        this.importTarget = null;
         this.input = input;
         this.onOpenChange = onOpenChange;
         this.onRemoveFiles = onRemoveFiles;
@@ -76,6 +138,15 @@ export class ControlsSheet {
                 await this.onRemoveFiles();
             }
         });
+        this.quickEnabled.addEventListener('change', () => {
+            if (this.quickEnabled.checked && !confirm(QUICK_WARNING)) {
+                this.quickEnabled.checked = false;
+            }
+            this.quickDraft = this.quickEnabled.checked;
+            this.renderQuick();
+        });
+        this.saveImport.addEventListener('change', () => this.takeImport(this.saveImport, 'saves'));
+        this.quickImport.addEventListener('change', () => this.takeImport(this.quickImport, 'quick'));
         addEventListener('gamepadconnected', () => this.dialog.open && this.render());
         addEventListener('gamepaddisconnected', () => this.dialog.open && this.render());
     }
@@ -109,7 +180,10 @@ export class ControlsSheet {
         this.speedDraft = { ...this.speeds };
         this.touchDraft = { visible: this.touch?.visible ?? false, restore: false };
         this.device = this.input.pad() ? 'gamepad' : this.touch?.visible ? 'touch' : 'keyboard';
+        this.quickDraft = this.quickSave?.enabled() ?? false;
         this.render();
+        this.renderSaves();
+        this.renderQuick();
         this.onOpenChange(true);
         this.dialog.showModal();
     }
@@ -131,6 +205,7 @@ export class ControlsSheet {
                 const { visible, restore } = this.touchDraft;
                 this.touch.apply({ visible: visible ?? this.touch.defaultVisible, restore });
             }
+            this.quickSave?.setEnabled(this.quickDraft);
         }
         this.dialog.close();
         this.onOpenChange(false);
@@ -214,6 +289,92 @@ export class ControlsSheet {
         if (this.dialog.open) {
             this.render();
             this.list.querySelector(`[data-button="${id}"]`)?.focus();
+        }
+    }
+
+    /** Shows a message under a group, or its usual text again when `message` is null. */
+    groupNote(element, message, usual = '') {
+        element.textContent = message ?? usual;
+        element.dataset.state = message ? 'error' : '';
+    }
+
+    async renderSaves() {
+        this.groupNote(this.savesNote, null, this.savesNoteText);
+        if (!this.savedGames?.available()) {
+            this.savesList.replaceChildren();
+            this.savesList.hidden = true;
+            this.groupNote(this.savesNote, null, 'Your saved games show here once the game is running.');
+            return;
+        }
+        this.savesList.hidden = false;
+        this.savesList.replaceChildren(...this.savedGames.list().map((save) => slotRow({
+            name: save.label,
+            detail: formatDate(save.savedAt),
+            actions: [
+                { label: 'Download', disabled: !save.savedAt, onClick: () => this.savedGames.download(save) },
+                { label: 'Import', onClick: () => this.pickImport(this.saveImport, 'saves', save) },
+            ],
+        })));
+    }
+
+    async renderQuick() {
+        if (!this.quickSave) {
+            return;
+        }
+        const on = this.quickDraft;
+        this.quickEnabled.checked = on;
+        this.quickSlots.hidden = !on;
+        const keys = quickKeys();
+        this.groupNote(this.quickNote, null, on
+            ? `${keys.save}1, 2 or 3 saves to that slot and ${keys.load}1, 2 or 3 loads it.${
+                this.touch ? ' On the touch screen, the bookmark button opens the slots.' : ''}`
+            : 'Off by default. In a Nuzlocke run, loading a quick save brings back a fainted Pokémon.');
+        if (!on) {
+            return;
+        }
+        const slots = await this.quickSave.list();
+        this.quickSlots.replaceChildren(...[1, 2, 3].map((n) => {
+            const record = slots.get(n);
+            return slotRow({
+                name: `Slot ${n}`,
+                detail: `${formatDate(record?.savedAt)} \u00b7 ${keys.save}${n} save, ${keys.load}${n} load`,
+                actions: [
+                    { label: 'Download', disabled: !record, onClick: () => this.quickSave.download(n) },
+                    { label: 'Import', onClick: () => this.pickImport(this.quickImport, 'quick', n) },
+                ],
+            });
+        }));
+    }
+
+    pickImport(fileInput, kind, target) {
+        this.importTarget = { kind, target };
+        fileInput.value = '';
+        fileInput.click();
+    }
+
+    async takeImport(fileInput, kind) {
+        const file = fileInput.files?.[0];
+        const target = this.importTarget;
+        fileInput.value = '';
+        this.importTarget = null;
+        if (!file || target?.kind !== kind) {
+            return;
+        }
+        try {
+            if (kind === 'saves') {
+                const flash = await this.savedGames.check(file);
+                if (confirm(`Replace ${target.target.label} with ${file.name}? The game restarts to load it.`)) {
+                    await this.savedGames.import(target.target, flash);
+                }
+            } else {
+                const filled = (await this.quickSave.list()).has(target.target);
+                if (!filled || confirm(`Replace quick-save Slot ${target.target} with ${file.name}?`)) {
+                    await this.quickSave.import(target.target, file);
+                    await this.renderQuick();
+                }
+            }
+        } catch (error) {
+            this.groupNote(kind === 'saves' ? this.savesNote : this.quickNote, error.message);
         }
     }
 }

@@ -5,6 +5,9 @@
 #include "../voxel/voxel_building.h"
 #include <stdlib.h>
 #include <string.h>
+#ifdef PLATFORM_WEB
+#include "../web/web_state.h"
+#endif
 
 #define WIN_SLOTS 6
 #define WIN_BUILDS_PER_FRAME 2
@@ -206,3 +209,24 @@ void DeckWindows_End(void)
     glEnable(GL_TEXTURE_2D);
     glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
 }
+
+#ifdef PLATFORM_WEB
+// Quick load of the web build (web/web_state.h): deletes this cache's GPU objects when `release`
+// is set, then forgets them so they are made again when next needed.
+void DeckWindows_WebForgetGpu(bool release)
+{
+    for (int i = 0; i < WIN_SLOTS; ++i)
+    {
+        if (release && sSlots[i].tex != 0)
+            glDeleteTextures(1, &sSlots[i].tex);
+        sSlots[i].tex = 0;
+        sSlots[i].page = -1;
+        sSlots[i].used = 0;
+    }
+    if (release)
+        DeckGl_DeleteProgram(&sProg);
+    sProg.program = 0;
+    if (sState > 0)
+        sState = 0;
+}
+#endif

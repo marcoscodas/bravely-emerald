@@ -73,6 +73,8 @@ static int32_t sFrameTextureIndex;
 #ifdef PLATFORM_WEB
 // One thread in a page: the game runs on a fiber that the main loop resumes for each frame
 #include "web/web_deck.h"
+#include "web/web_state.h"
+#include <math.h>
 #endif
 
 #include "platform/vita_daynight.h"
@@ -786,6 +788,9 @@ int main(int argc, char **argv)
                     ShowNativeUi();
 
                 TickMenuAudioAndVBlank(iterStart);
+#ifdef PLATFORM_WEB
+                WebState_Service();   // quick save and load also work with the port's menu open
+#endif
                 accumulator = 0.0;
                 lastGameTime = SDL_GetPerformanceCounter();
                 continue;
@@ -863,16 +868,29 @@ int main(int argc, char **argv)
                 continue;
             }
 
+#ifdef PLATFORM_WEB
+            // One picture per display refresh: the game frames due since the last one all run
+            // before it, so fast forward runs up to its speed (one per refresh would cap it at 1x).
+            int32_t webFrames = (int32_t)(accumulator / dt);
+            const int32_t webMaxFrames = (int32_t)ceil(timeScale) + 1;
+            if (webFrames > webMaxFrames)
+                webFrames = webMaxFrames;
+            double webCarry = accumulator - dt * webFrames;
+            if (webCarry > dt)
+                webCarry = dt;
+            accumulator = dt;   // the loop below runs once
+#else
             if (accumulator > dt * 2.0)
                 accumulator = dt * 2.0;
+#endif
 
             while (accumulator >= dt)
             {
                 VitaPerf_BeginFrame();
 #ifdef PLATFORM_WEB
                 // Where the Deck waits on sFrameReadySem: run the game to its next frame (two
-                // when the 3D view is held at 30 FPS).
-                for (int32_t tick = (voxelActive && is30FpsLocked) ? 2 : 1; tick > 0; tick--)
+                // when the 3D view is held at 30 FPS), once for each frame due.
+                for (int32_t tick = ((voxelActive && is30FpsLocked) ? 2 : 1) * webFrames; tick > 0; tick--)
                     WebFiber_RunGameFrame();
 #endif
                 if (!voxelActive && !SDL_AtomicGet(&isFrameAvailable))
@@ -942,12 +960,18 @@ int main(int argc, char **argv)
 
                 PerfFrameDone(PerfNowMs() - sPerfFrameStart);
                 VitaPerf_EndFrame(didPresent3D, (voxelActive && is30FpsLocked) ? 30u : 60u);
+#ifdef PLATFORM_WEB
+                accumulator = webCarry;
+                break;
+#else
                 if (voxelActive)
                     accumulator = 0.0;
                 else
                     accumulator -= dt;
+#endif
             }
 #ifdef PLATFORM_WEB
+            WebState_Service();   // quick save and load, between two frames
             WebPlatform_WaitForDisplay();
 #endif
         }

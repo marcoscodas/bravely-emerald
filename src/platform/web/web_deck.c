@@ -23,6 +23,8 @@
 #include <GL/gl.h>
 
 #include "web_deck.h"
+#include "web_state.h"
+#include "voxel/voxel_renderer.h"
 #include "gba/gba.h"   // KEYINPUT bits (A_BUTTON...)
 #include "vita_input.h"
 
@@ -178,6 +180,27 @@ void VitaReset_TakeBootSnapshot(void)
 bool VitaReset_RestoreBootSnapshot(void)
 {
     return false;
+}
+
+// ------------------------------------------------------------------ quick save (web_state.c)
+
+// The voxel renderer holds the GPU objects that follow the game (map atlases, chunk buffers,
+// building and sprite pages, the post chain); the caches below make theirs as the game runs. The
+// rest (game picture, UI atlas, shader programs) are made at power on, the same in every copy.
+void WebState_DropGpu(bool release)
+{
+    DeckWindows_WebForgetGpu(release);
+    DeckUiFx_WebForgetGpu(release);
+    DeckTitle_WebForgetGpu(release);
+    DeckFlyShadow_WebForgetGpu(release);
+    VitaStage_WebForgetGpu(release);
+    // Deleting the copy's names too is safe: every object made since power on is gone by now.
+    VoxelRenderer_Shutdown();
+}
+
+void WebState_RebuildGpu(void)
+{
+    VoxelRenderer_Init();
 }
 
 // crt0.h declares the GBA interrupt handler as data (main.c copies it to IWRAM like the cartridge

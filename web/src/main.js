@@ -1,6 +1,7 @@
 // Page logic of the web build: loads the offset table, reuses the stored game-file pack when there
 // is one, and otherwise asks for the ROM once, checks it, extracts the pack and stores it. With the
-// pack in place it starts the game engine and wires the player's controls to it.
+// pack in place it starts the game engine and wires the player's controls, the saved games and
+// Quick Save to it.
 // Runs on the page's main thread. Original code for the web build (MIT).
 
 import { checkEmeraldHeader, sha1Hex } from './rom_check.js';
@@ -10,10 +11,17 @@ import { clearPack, loadPack, requestPersistence, savePack } from './pack_store.
 import { currentSpeed, Input, loadSpeeds } from './input.js';
 import { ControlsSheet } from './settings.js';
 import { hasTouchScreen, isMobile, TouchControls } from './touch.js';
+import { checkSaveFile, downloadBlob, listSaves, readSave, writeSave } from './saves.js';
+import {
+    FILE_EXTENSION, hotkeyAction, listSlots, parseSlotFile, QuickSlots, quickSaveEnabled, readSlot,
+    setQuickSaveEnabled, slotFile, StateBridge, writeSlot,
+} from './quick_state.js';
+import { QuickMenu } from './quick_menu.js';
 
 const TABLE_URL = 'offsets/emerald.json';
 const ENGINE_URL = '../engine/pokeemerald.mjs';
 const TOOLBAR_IDLE_MS = 2500;
+const TOAST_MS = 2000;
 const MEMORY_PREFIX = 'mem:';
 
 /**
@@ -41,6 +49,7 @@ const ui = {
     play: document.getElementById('play'),
     canvas: document.getElementById('canvas'),
     toolbar: document.getElementById('toolbar'),
+    toast: document.getElementById('toast'),
     touch: document.getElementById('touch'),
     openSettings: document.getElementById('open-settings'),
     fullscreen: document.getElementById('fullscreen'),
@@ -98,8 +107,28 @@ async function removeGameFiles() {
     location.reload();
 }
 
-/** Starts the engine, or says it is missing. Resolves once the game runs. */
-async function startGame(pack) {
+/** The HD-2D build draws a 960 by 544 picture (DECK_LOGICAL_WIDTH and _HEIGHT in deck_video.h). */
+const HD_ASPECT = 960 / 544;
+
+/**
+ * Gives the canvas the game's own shape, so the picture fills it without black bars: style.css
+ * sizes the canvas from --game-aspect, 3:2 by default as in the 2D build. The HD-2D engine sizes
+ * its drawing buffer from the canvas's box, so its shape cannot come from the canvas; it is known
+ * from the engine's data, mounted at /app0.
+ */
+function fitGameAspect(engine) {
+    if (engine.FS?.analyzePath('/app0').exists) {
+        ui.play.style.setProperty('--game-aspect', String(HD_ASPECT));
+        // SDL sizes the drawing buffer from the canvas's box when the window resizes.
+        dispatchEvent(new Event('resize'));
+    }
+}
+
+/**
+ * Starts the engine, or says it is missing. Resolves once the game runs.
+ * @param {string} tableId the offset table's SHA-1, which names this engine build
+ */
+async function startGame(pack, tableId) {
     show('loading', 'Starting the game…');
     let createEngine;
     try {
@@ -126,13 +155,57 @@ async function startGame(pack) {
             applySpeed();
         },
     });
+
+    // Quick save: copies of the engine's memory in three slots, off until the player turns it on.
+    const bridge = new StateBridge();
+    const quickSlots = new QuickSlots({ bridge, buildId: tableId });
+    let quickOn = quickSaveEnabled();
+    let toastTimer = 0;
+    const toast = (message) => {
+        ui.toast.textContent = message;
+        ui.toast.hidden = false;
+        clearTimeout(toastTimer);
+        toastTimer = setTimeout(() => {
+            ui.toast.hidden = true;
+        }, TOAST_MS);
+    };
+    const runQuick = async (kind, slot) => {
+        if (!quickOn || !engine || bridge.busy) {
+            return;
+        }
+        try {
+            if (kind === 'save') {
+                await quickSlots.save(slot);
+                toast(`Saved to Slot ${slot}`);
+            } else {
+                toast((await quickSlots.load(slot)) ? `Loaded Slot ${slot}` : `Slot ${slot} is empty`);
+            }
+        } catch (error) {
+            toast(error.message);
+        }
+    };
+    const quickMenu = new QuickMenu({
+        list: listSlots,
+        onAction: runQuick,
+        onOpenChange: (open) => {
+            setPaused('quick-menu', open);
+            if (open) touch?.release();
+        },
+    });
+
     const touch = isMobile() || hasTouchScreen()
-        ? new TouchControls({ root: ui.touch, input, onEditChange: (editing) => {
-            setPaused('edit', editing);
-            ui.toolbar.hidden = editing;
-        } })
+        ? new TouchControls({
+            root: ui.touch,
+            input,
+            onEditChange: (editing) => {
+                setPaused('edit', editing);
+                ui.toolbar.hidden = editing;
+            },
+            onQuickSave: () => quickMenu.open(),
+        })
         : null;
     touch?.show(touch.visible);
+    touch?.setQuickSave(quickOn);
     const sheet = new ControlsSheet({
         input,
         touch,
@@ -147,7 +220,47 @@ async function startGame(pack) {
             if (!open) ui.canvas.focus();
         },
         onRemoveFiles: removeGameFiles,
+        savedGames: {
+            available: () => Boolean(engine?.FS),
+            list: () => listSaves(engine.FS),
+            download: (save) => downloadBlob(new Blob([readSave(engine.FS, save.path)]), save.name),
+            check: async (file) => checkSaveFile(new Uint8Array(await file.arrayBuffer())),
+            import: async (save, flash) => {
+                await writeSave(engine.FS, save.path, flash);
+                location.reload();
+            },
+        },
+        quickSave: {
+            enabled: () => quickOn,
+            setEnabled: (on) => {
+                quickOn = on;
+                setQuickSaveEnabled(on);
+                touch?.setQuickSave(on);
+            },
+            list: listSlots,
+            download: async (slot) => {
+                const record = await readSlot(slot);
+                if (record) downloadBlob(slotFile(record), `bravely-emerald-quick-${slot}${FILE_EXTENSION}`);
+            },
+            import: async (slot, file) => {
+                const record = await parseSlotFile(file, slot);
+                if (record.buildId !== tableId) {
+                    throw new Error('This quick save is from another version of the game and can’t be loaded here.');
+                }
+                await writeSlot(record);
+            },
+        },
     });
+    // Shift+Option+1..3 saves and Shift+1..3 loads (Alt on Windows), while Quick Save is on and the
+    // game is in front. Read before input.js, so these keys never reach the game.
+    addEventListener('keydown', (event) => {
+        const action = quickOn && !event.repeat && paused.size === 0 ? hotkeyAction(event) : null;
+        if (action) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+            runQuick(action.kind, action.slot);
+        }
+    }, { capture: true });
 
     ui.openSettings.addEventListener('click', () => sheet.open());
     // Safari on iPhone has no Fullscreen API for a page; there the button would do nothing.
@@ -164,7 +277,7 @@ async function startGame(pack) {
         ui.fullscreen.setAttribute('aria-label', document.fullscreenElement ? 'Exit Full Screen' : 'Full Screen');
     });
     addEventListener('keydown', (event) => {
-        if (event.code === 'Escape' && !sheet.isOpen && !document.fullscreenElement) {
+        if (event.code === 'Escape' && !sheet.isOpen && !quickMenu.isOpen && !document.fullscreenElement) {
             event.preventDefault();
             sheet.open();
         }
@@ -195,8 +308,11 @@ async function startGame(pack) {
         print: () => {},
         printErr: () => {},
         preRun: [(module) => fillHoles(module.HEAPU8, pack.assets)],
+        webStateService: bridge.service,
         onAbort: () => show('error', 'The game stopped. Reload the page to start again.'),
     });
+    bridge.attach(engine);
+    fitGameAspect(engine);
     engine._WebPlatform_SetPaused(paused.size > 0 ? 1 : 0);
     engine._WebInput_SetButtons(Math.max(input.mask, 0));
     applySpeed();
@@ -208,7 +324,7 @@ function watchPicker(table, tableId) {
             return;
         }
         try {
-            await startGame(await importRom(file, table, tableId));
+            await startGame(await importRom(file, table, tableId), tableId);
         } catch (error) {
             show('error', error.message);
         }
@@ -241,7 +357,7 @@ async function start() {
     const { table, tableId } = loaded;
     const pack = await loadPack(tableId);
     if (pack) {
-        await startGame(pack);
+        await startGame(pack, tableId);
         return;
     }
     show('need-rom', 'To play, choose your own Pokémon Emerald ROM.');

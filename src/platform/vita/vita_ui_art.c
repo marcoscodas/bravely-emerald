@@ -717,6 +717,79 @@ static int32_t DrawSingleGlyph(
     return adv;
 }
 
+#ifdef PLATFORM_WEB
+// ---- Readable ink (web build) ----
+// Some menu text is drawn in a colour close to the plate under it (white headings on the cream
+// save plate, mint on cream). The web build measures the text against what is under it and, below
+// 4.5:1 (WCAG AA), moves the same colour towards black or white until it reads. Grey disabled
+// text (UI_INK_MUTED) stays as drawn: it is meant to look off.
+#define WEB_INK_MIN_CONTRAST 4.5f
+#define WEB_INK_MUTED 0x5B6CU   // UI_INK_MUTED, RGB565 of (88, 108, 102)
+
+static float WebInkLinear(const float channel255)
+{
+    const float c = channel255 / 255.0f;
+    return c <= 0.04045f ? c / 12.92f : powf((c + 0.055f) / 1.055f, 2.4f);
+}
+
+static void WebInkRgb(const uint16_t c, float *r, float *g, float *b)
+{
+    *r = (float)((c >> 11) & 0x1F) * (255.0f / 31.0f);
+    *g = (float)((c >> 5) & 0x3F) * (255.0f / 63.0f);
+    *b = (float)(c & 0x1F) * (255.0f / 31.0f);
+}
+
+static float WebInkLuminance(const float r, const float g, const float b)
+{
+    return 0.2126f * WebInkLinear(r) + 0.7152f * WebInkLinear(g) + 0.0722f * WebInkLinear(b);
+}
+
+static float WebInkContrast(const float l1, const float l2)
+{
+    return l1 > l2 ? (l1 + 0.05f) / (l2 + 0.05f) : (l2 + 0.05f) / (l1 + 0.05f);
+}
+
+static uint16_t WebInkPack(const float r, const float g, const float b)
+{
+    return (uint16_t)((((uint32_t)(r * 31.0f / 255.0f + 0.5f)) << 11) | (((uint32_t)(g * 63.0f / 255.0f + 0.5f)) << 5)
+                      | ((uint32_t)(b * 31.0f / 255.0f + 0.5f)));
+}
+
+static uint16_t WebReadableInk(const uint16_t fg565, const uint16_t *const dst, const size_t pitch, const int32_t x0,
+                               const int32_t y0, const int32_t x1, const int32_t y1)
+{
+    float sum = 0.0f, r, g, b;
+    int32_t count = 0;
+
+    if (fg565 == WEB_INK_MUTED)
+        return fg565;
+    for (int32_t y = y0; y < y1; y++)
+    {
+        for (int32_t x = x0; x < x1; x++)
+        {
+            WebInkRgb(dst[(size_t)y * pitch + (size_t)x], &r, &g, &b);
+            sum += WebInkLuminance(r, g, b);
+            count++;
+        }
+    }
+    if (count == 0)
+        return fg565;
+    const float bg = sum / (float)count;
+    WebInkRgb(fg565, &r, &g, &b);
+    if (WebInkContrast(WebInkLuminance(r, g, b), bg) >= WEB_INK_MIN_CONTRAST)
+        return fg565;
+    // Towards black on a light background, towards white on a dark one
+    const float target = WebInkContrast(0.0f, bg) >= WebInkContrast(1.0f, bg) ? 0.0f : 255.0f;
+    for (float t = 0.05f; t < 1.0f; t += 0.05f)
+    {
+        const float mr = r + (target - r) * t, mg = g + (target - g) * t, mb = b + (target - b) * t;
+        if (WebInkContrast(WebInkLuminance(mr, mg, mb), bg) >= WEB_INK_MIN_CONTRAST)
+            return WebInkPack(mr, mg, mb);
+    }
+    return WebInkPack(target, target, target);
+}
+#endif
+
 int32_t VitaUiArt_DrawStrGba(
     uint16_t *const dst,
     const size_t pitch,
@@ -740,6 +813,14 @@ int32_t VitaUiArt_DrawStrGba(
     const int32_t cy1 = (clip != NULL && clip->y1 < VITA_UI_HEIGHT) ? clip->y1 : VITA_UI_HEIGHT;
     const FontDesc *const font = &sFonts[fontId];
     const int32_t left = x;
+    uint16_t ink = fg565;
+#ifdef PLATFORM_WEB
+    {
+        const int32_t bx0 = x > cx0 ? x : cx0, by0 = y > cy0 ? y : cy0;
+        const int32_t right = x + VitaUiArt_StrWidthGba(fontId, str), bottom = y + font->height;
+        ink = WebReadableInk(fg565, dst, pitch, bx0, by0, right < cx1 ? right : cx1, bottom < cy1 ? bottom : cy1);
+    }
+#endif
 
     for (uint16_t g; (g = NextGbaGlyph(&str)) != 0xFFFFU;)
     {
@@ -749,7 +830,7 @@ int32_t VitaUiArt_DrawStrGba(
             y += font->lineHeight;
             continue;
         }
-        x += DrawSingleGlyph(dst, pitch, cx0, cy0, cx1, cy1, font, g, x, y, fg565, shadow565OrNone);
+        x += DrawSingleGlyph(dst, pitch, cx0, cy0, cx1, cy1, font, g, x, y, ink, shadow565OrNone);
     }
     return x;
 }

@@ -1,4 +1,4 @@
-// Unit tests for the ROM check and the pack extraction. Run: node --test web/tests/
+// Unit tests for the ROM check, the pack extraction, the controls, saved games and quick save. Run: node --test web/tests/
 // Original code for the web build (MIT).
 
 import assert from 'node:assert/strict';
@@ -12,6 +12,11 @@ import {
 } from '../src/input.js';
 import { controlsVisible, DEFAULT_LAYOUT, dpadMask, isMobile, loadLayout, saveLayout } from '../src/touch.js';
 import { isZip, romFromZip } from '../src/rom_zip.js';
+import { checkSaveFile, listSaves, SAVE_SIZE, saveSlots } from '../src/saves.js';
+import {
+    hotkeyAction, parseSlotFile, quickSaveEnabled, setQuickSaveEnabled, slotFile, StateBridge,
+} from '../src/quick_state.js';
+import { quickKeys } from '../src/settings.js';
 import { BLOBS, makeRom, makeTable, makeZip, sha1 } from './synthetic_rom.mjs';
 
 test('accepts an Emerald header of any language', () => {
@@ -175,4 +180,145 @@ test('touch layout: defaults, saved spots clamped to the screen, and on by defau
     assert.equal(controlsVisible({ visible: null }, android), true);
     assert.equal(controlsVisible({ visible: null }, mac), false);
     assert.equal(controlsVisible({ visible: false }, android), false);
+});
+
+const keyEvent = (code, { shift = false, alt = false, meta = false, ctrl = false } = {}) => ({
+    code, shiftKey: shift, altKey: alt, metaKey: meta, ctrlKey: ctrl,
+});
+
+test('Shift+1..3 loads and Shift+Option+1..3 saves; nothing else is a quick-save key', () => {
+    assert.deepEqual(hotkeyAction(keyEvent('Digit1', { shift: true })), { kind: 'load', slot: 1 });
+    assert.deepEqual(hotkeyAction(keyEvent('Digit3', { shift: true, alt: true })), { kind: 'save', slot: 3 });
+    assert.equal(hotkeyAction(keyEvent('Digit1')), null);
+    assert.equal(hotkeyAction(keyEvent('Digit4', { shift: true })), null);
+    assert.equal(hotkeyAction(keyEvent('KeyA', { shift: true })), null);
+    assert.equal(hotkeyAction(keyEvent('Digit2', { shift: true, meta: true })), null);
+    assert.equal(hotkeyAction(keyEvent('Digit2', { shift: true, ctrl: true })), null);
+    assert.deepEqual(quickKeys(true), { save: '\u21e7\u2325', load: '\u21e7' });
+    assert.deepEqual(quickKeys(false), { save: 'Shift+Alt+', load: 'Shift+' });
+});
+
+test('Quick Save is off until turned on', () => {
+    const data = new Map();
+    const storage = { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, v) };
+    assert.equal(quickSaveEnabled(storage), false);
+    setQuickSaveEnabled(true, storage);
+    assert.equal(quickSaveEnabled(storage), true);
+    setQuickSaveEnabled(false, storage);
+    assert.equal(quickSaveEnabled(storage), false);
+});
+
+test('a downloaded quick save reads back as the same slot, and other files are refused', async () => {
+    const record = { slot: 1, buildId: 'abc', stack: 4096, savedAt: 1700000000000, size: 64, data: new Blob([new Uint8Array([1, 2, 3])]) };
+    const back = await parseSlotFile(slotFile(record), 2);
+    assert.equal(back.slot, 2);
+    assert.equal(back.buildId, 'abc');
+    assert.equal(back.stack, 4096);
+    assert.equal(back.savedAt, 1700000000000);
+    assert.equal(back.size, 64);
+    assert.deepEqual([...new Uint8Array(await back.data.arrayBuffer())], [1, 2, 3]);
+    await assert.rejects(parseSlotFile(new Blob([new Uint8Array(SAVE_SIZE)]), 1), /not a Bravely Emerald quick save/);
+});
+
+function fakeEngine({ top = 16, heap = 32, grow = true } = {}) {
+    const engine = {
+        HEAPU8: new Uint8Array(heap),
+        top,
+        released: 0,
+        rebuilt: 0,
+        _WebState_HeapTop: () => engine.top,
+        _WebState_Reserve: (bytes) => {
+            if (engine.HEAPU8.length >= bytes) return 1;
+            if (!grow) return 0;
+            const bigger = new Uint8Array(bytes);
+            bigger.set(engine.HEAPU8);
+            engine.HEAPU8 = bigger;
+            return 1;
+        },
+        _WebState_BeforeRestore: () => engine.released++,
+        _WebState_AfterRestore: () => engine.rebuilt++,
+    };
+    return engine;
+}
+
+test('the bridge copies memory up to the heap top and puts it back only at the same stack depth', async () => {
+    const engine = fakeEngine();
+    engine.HEAPU8.set([1, 2, 3, 4], 0);
+    const bridge = new StateBridge();
+    bridge.attach(engine);
+    const taken = bridge.capture();
+    bridge.service(500);
+    const { memory, stack } = await taken;
+    assert.equal(memory.length, 16);
+    assert.equal(stack, 500);
+
+    engine.HEAPU8.fill(9);
+    engine.top = 24;
+    let done = false;
+    const restored = bridge.restore(memory, stack).then(() => {
+        done = true;
+    });
+    bridge.service(600);   // a deeper or shallower caller: not here
+    await Promise.resolve();
+    assert.equal(done, false);
+    assert.equal(engine.released, 0);
+    bridge.service(500);
+    await restored;
+    assert.deepEqual([...engine.HEAPU8.slice(0, 4)], [1, 2, 3, 4]);
+    assert.deepEqual([...engine.HEAPU8.slice(16, 24)], new Array(8).fill(0));   // freed again
+    assert.equal(engine.HEAPU8[30], 9);   // past the old top: untouched
+    assert.equal([engine.released, engine.rebuilt].join(), '1,1');
+    assert.equal(bridge.busy, false);
+});
+
+test('the bridge grows memory for a larger copy and refuses a second job at once', async () => {
+    const engine = fakeEngine({ heap: 8, top: 8 });
+    const bridge = new StateBridge();
+    await assert.rejects(bridge.capture(), /not started/);
+    bridge.attach(engine);
+    const big = new Uint8Array(20).fill(7);
+    const restored = bridge.restore(big, 1);
+    await assert.rejects(bridge.capture(), /Another quick save/);
+    bridge.service(1);
+    await restored;
+    assert.equal(engine.HEAPU8.length, 20);
+    assert.equal(engine.HEAPU8[19], 7);
+
+    const stuck = fakeEngine({ heap: 8, top: 8, grow: false });
+    const bridge2 = new StateBridge();
+    bridge2.attach(stuck);
+    const refused = bridge2.restore(big, 1);
+    bridge2.service(1);
+    await assert.rejects(refused, /not enough memory/);
+});
+
+function flashWithSignature() {
+    const flash = new Uint8Array(SAVE_SIZE);
+    flash.set([0x25, 0x20, 0x01, 0x08], 3 * 0x1000 + 0xff8);
+    return flash;
+}
+
+test('a save file is 128 KB with a signed sector; a clock block after it is dropped', () => {
+    assert.equal(checkSaveFile(flashWithSignature()).length, SAVE_SIZE);
+    const withClock = new Uint8Array(SAVE_SIZE + 16);
+    withClock.set(flashWithSignature());
+    assert.equal(checkSaveFile(withClock).length, SAVE_SIZE);
+    assert.throws(() => checkSaveFile(new Uint8Array(1024)), /128 KB/);
+    assert.throws(() => checkSaveFile(new Uint8Array(SAVE_SIZE)), /no Pokémon save/);
+});
+
+test('the HD-2D build has three save slots and the 2D build one, each with its date', () => {
+    const files = new Map([['/userdata/saves/pokeemerald_2.sav', { mtime: new Date(1700000000000), size: SAVE_SIZE }]]);
+    const fs = (hd) => ({
+        analyzePath: (path) => ({ exists: hd && path === '/app0' }),
+        stat: (path) => {
+            if (!files.has(path)) throw new Error('ENOENT');
+            return files.get(path);
+        },
+    });
+    assert.deepEqual(saveSlots(fs(true)).map((s) => s.path), [
+        '/userdata/saves/pokeemerald.sav', '/userdata/saves/pokeemerald_2.sav', '/userdata/saves/pokeemerald_3.sav',
+    ]);
+    assert.deepEqual(saveSlots(fs(false)).map((s) => s.label), ['Save File']);
+    assert.deepEqual(listSaves(fs(true)).map((s) => s.savedAt), [null, 1700000000000, null]);
 });

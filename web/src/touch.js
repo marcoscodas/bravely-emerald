@@ -1,5 +1,5 @@
-// On-screen controls of the web build, shown on phones and tablets: a D-pad, the GBA buttons and
-// Fast Forward over the play screen. Several fingers work at once and a finger can slide from one
+// On-screen controls of the web build, shown on phones and tablets: a D-pad, the GBA buttons,
+// Fast Forward and, when Quick Save is on, a button that opens the quick-save slots. Several fingers work at once and a finger can slide from one
 // button to another. In Edit Layout the player drags the controls where they like and sets their
 // size; the layout is kept in localStorage, one for portrait and one for landscape.
 //
@@ -31,6 +31,7 @@ export const TOUCH_CONTROLS = [
     { id: 'SELECT', label: 'Select' },
     { id: 'START', label: 'Start' },
     { id: 'FAST', label: 'Fast Forward' },
+    { id: 'STATE', label: 'Quick Save' },
 ];
 
 /** Where each control's centre sits, as a share of the play screen's width (x) and height (y). */
@@ -40,12 +41,12 @@ export const DEFAULT_LAYOUT = Object.freeze({
     portrait: Object.freeze({
         DPAD: { x: 0.23, y: 0.76 }, A: { x: 0.86, y: 0.72 }, B: { x: 0.68, y: 0.8 },
         L: { x: 0.12, y: 0.57 }, R: { x: 0.88, y: 0.57 }, SELECT: { x: 0.38, y: 0.94 },
-        START: { x: 0.62, y: 0.94 }, FAST: { x: 0.5, y: 0.57 },
+        START: { x: 0.62, y: 0.94 }, FAST: { x: 0.5, y: 0.57 }, STATE: { x: 0.5, y: 0.68 },
     }),
     landscape: Object.freeze({
         DPAD: { x: 0.1, y: 0.68 }, A: { x: 0.93, y: 0.6 }, B: { x: 0.85, y: 0.76 },
         L: { x: 0.07, y: 0.14 }, R: { x: 0.93, y: 0.14 }, SELECT: { x: 0.06, y: 0.94 },
-        START: { x: 0.94, y: 0.94 }, FAST: { x: 0.93, y: 0.38 },
+        START: { x: 0.94, y: 0.94 }, FAST: { x: 0.93, y: 0.38 }, STATE: { x: 0.07, y: 0.38 },
     }),
 });
 
@@ -136,11 +137,13 @@ export class TouchControls {
      * @param {HTMLElement} options.root the overlay that holds the controls
      * @param {import('./input.js').Input} options.input
      * @param {(editing: boolean) => void} options.onEditChange
+     * @param {() => void} [options.onQuickSave] called when the Quick Save button is tapped
      */
-    constructor({ root, input, onEditChange }) {
+    constructor({ root, input, onEditChange, onQuickSave = () => {} }) {
         this.root = root;
         this.input = input;
         this.onEditChange = onEditChange;
+        this.onQuickSave = onQuickSave;
         this.layout = loadLayout();
         this.editing = false;
         this.pointers = new Map();
@@ -162,6 +165,9 @@ export class TouchControls {
                 }
             } else if (id === 'FAST') {
                 control.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 6l7 6-7 6zM13 6l7 6-7 6z"/></svg>';
+            } else if (id === 'STATE') {
+                control.innerHTML = '<svg viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4.5L6 21z"/></svg>';
+                control.hidden = true;
             } else {
                 control.textContent = label;
             }
@@ -209,6 +215,11 @@ export class TouchControls {
     /** Whether the controls show when the player has not chosen: on phones and tablets. */
     get defaultVisible() {
         return isMobile();
+    }
+
+    /** Shows or hides the Quick Save button (Quick Save is off until the player turns it on). */
+    setQuickSave(on) {
+        this.controls.get('STATE').hidden = !on;
     }
 
     /** Applies the settings' choices: whether the controls show, and maybe the default layout. */
@@ -269,6 +280,10 @@ export class TouchControls {
             this.onEditPointer(event);
             return;
         }
+        if (event.type === 'pointerdown' && this.controlAt(event.clientX, event.clientY)?.dataset.control === 'STATE') {
+            this.onQuickSave();
+            return;
+        }
         if (event.type === 'pointerup' || event.type === 'pointercancel') {
             this.pointers.delete(event.pointerId);
         } else if (event.type === 'pointerdown' || this.pointers.has(event.pointerId)) {
@@ -293,7 +308,7 @@ export class TouchControls {
                     point.clientY - (box.top + box.height / 2), box.width / 2);
             } else if (id === 'FAST') {
                 fast = true;
-            } else if (id) {
+            } else if (id && BIT[id]) {
                 mask |= BIT[id];
             }
         }

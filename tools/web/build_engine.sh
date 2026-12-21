@@ -248,8 +248,8 @@ for v in a b; do
         -sUSE_SDL=2 -sASYNCIFY -sASYNCIFY_STACK_SIZE=262144 -sSTACK_SIZE=4MB -sEMULATE_FUNCTION_POINTER_CASTS \
         -sINITIAL_MEMORY=128MB -sALLOW_MEMORY_GROWTH -sFORCE_FILESYSTEM -lidbfs.js \
         -sMODULARIZE -sEXPORT_ES6 -sEXPORT_NAME=createEngine -sENVIRONMENT=web \
-        -sEXPORTED_FUNCTIONS=_main,_WebInput_SetButtons,_WebPlatform_SetPaused,_WebPlatform_SetSpeed \
-        -sEXPORTED_RUNTIME_METHODS=HEAPU8 \
+        -sEXPORTED_FUNCTIONS=_main,_WebInput_SetButtons,_WebPlatform_SetPaused,_WebPlatform_SetSpeed,_WebState_HeapTop,_WebState_Reserve,_WebState_BeforeRestore,_WebState_AfterRestore \
+        -sEXPORTED_RUNTIME_METHODS=HEAPU8,FS \
         $LINK_3D -Wl,--fatal-warnings --pre-js src/platform/web/web_pre.js
 done
 
