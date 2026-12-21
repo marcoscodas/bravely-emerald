@@ -1,0 +1,35 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self'">
+<title>Bravely Emerald</title>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="src/main.js"></script>
+</head>
+<body>
+<main>
+  <h1>Bravely Emerald</h1>
+  <p class="lead">Pokémon Emerald, reimagined as an HD-2D game, in your browser.</p>
+
+  <p id="status" role="status" aria-live="polite" data-state="loading">Loading...</p>
+  <progress id="progress" hidden></progress>
+
+  <section id="rom-picker" hidden>
+    <label for="rom-input">Your Pokémon Emerald dump (.gba)</label>
+    <input id="rom-input" type="file" accept=".gba,application/octet-stream">
+    <p class="note">This site holds no game data. The game files are cut out of your own ROM here, in
+      this tab, and kept in this browser's storage. The ROM is not stored and never leaves your
+      computer.</p>
+  </section>
+
+  <section id="ready" hidden>
+    <p id="ready-detail"></p>
+    <p class="note">The game itself is not part of this build yet; it comes with the WebAssembly engine
+      (see the proposal in issue #19).</p>
+    <button id="forget" type="button">Forget the game files</button>
+  </section>
+</main>
+</body>
+</html>

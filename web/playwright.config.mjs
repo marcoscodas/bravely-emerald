@@ -1,0 +1,14 @@
+// Browser tests of the web build: headless Chromium against tests/serve.mjs.
+// Original code for the web build (MIT).
+
+import { defineConfig } from '@playwright/test';
+
+const PORT = 8765;
+
+export default defineConfig({
+    testDir: 'tests',
+    testMatch: '*.e2e.mjs',
+    use: { baseURL: `http://127.0.0.1:${PORT}`, headless: true },
+    webServer: { command: `node tests/serve.mjs ${PORT}`, url: `http://127.0.0.1:${PORT}/`, reuseExistingServer: false },
+    projects: [{ name: 'chromium', use: { browserName: 'chromium' } }],
+});
