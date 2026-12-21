@@ -34,6 +34,42 @@ cd web
 node tests/serve.mjs 8765      # then open http://127.0.0.1:8765/
 ```
 
+## The engine (classic 2D, local only for now)
+
+`tools/web/build_engine.sh` compiles the game to WebAssembly with Emscripten and runs the classic GBA
+picture in a canvas: intro, title screen and menus run at 60 FPS. The HD-2D layer (voxel world, native
+UI) is not part of it yet; `src/platform/web/web_hooks.c` answers its hooks with "off".
+
+**Its output contains the game data, so it is for your own machine only. Do not publish it.** The
+published build will take the data from the player's ROM through the offset table above.
+
+```sh
+source ~/emsdk/emsdk_env.sh        # Emscripten (tested with 7.0.5)
+tools/web/build_engine.sh          # needs the game files and host tools from BUILD.md steps 0-2
+cd build-web/out && python3 -m http.server 8000   # open http://127.0.0.1:8000/pokeemerald.html
+```
+
+Keys: arrows, Z = A, X = B, Enter = START, Backspace = SELECT, A = L, S = R; a gamepad works too.
+Saves and the platform settings go to `/userdata`, an IDBFS mount kept in IndexedDB, so they survive
+reloads.
+
+How it is put together:
+
+- **One thread, Asyncify.** `AgbMain()` runs on the browser's main thread. Each `VBlankIntrWait()`
+  draws the frame with the software renderer (`gba_fast_draw.c`, which also runs the line events and
+  the sound mixer, as in the original single-threaded PC port), raises the VBlank interrupt and sleeps
+  until the next 1/60 s, which hands control back to the browser. No pthreads, so no
+  `SharedArrayBuffer` or COOP/COEP headers are needed.
+- **Data and songs.** The `.s` files are written for GNU as. They are assembled by clang for i386, the
+  same layout as the Deck build, and `tools/web/elf2wasm_data.py` rewrites each object as wasm
+  assembly: bytes stay as they are, and every pointer becomes a wasm relocation. Pointers to C
+  functions (`callnative`, the specials table, animation tasks) get each function's exact signature,
+  read from the C objects, because wasm checks the signature of every indirect call.
+- **Signatures.** The link runs with `--fatal-warnings`: in wasm a call through the wrong signature
+  aborts, where x86 lets it pass. Three places needed a fix (`GetMonData2`/`GetBoxMonData2` aliases,
+  the GameCube multiboot stubs, a missing prototype in `party_menu.c`), and two assembler details
+  (`.ifc` in `trainerbattle_*`, `STR_VAR_*` values in a web-only prelude).
+
 ## Tests
 
 ```sh

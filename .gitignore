@@ -67,6 +67,7 @@ logs/
 build-ninja/
 /build-en/
 /build-es/
+/build-web/
 /build-win-es/
 /dist-es/
 
