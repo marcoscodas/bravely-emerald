@@ -193,14 +193,17 @@ ENGINE_DIR="${WEB_ENGINE_DIR:-web/engine}"
 TABLE="${WEB_TABLE:-web/offsets/emerald.json}"
 # An ES module the page imports (web/src/main.js): no Emscripten shell page, nothing printed. The
 # page fills the holes from preRun, so it needs HEAPU8.
+# EMULATE_FUNCTION_POINTER_CASTS: the game calls many functions through pointers of another type
+# (every script special as u16 (*)(void), callnative targets, casts in C). The GBA does not mind;
+# WebAssembly traps on any indirect call whose signature differs, so these calls are adapted.
 for v in a b; do
     echo "=== Linking variant $v"
     mkdir -p "$OUT/$v"
     emcc -O2 @"$OUT/link.$v.rsp" -o "$OUT/$v/pokeemerald.mjs" -Wl,--Map="$OUT/$v/link.map" \
-        -sUSE_SDL=2 -sASYNCIFY -sASYNCIFY_STACK_SIZE=262144 -sSTACK_SIZE=4MB \
+        -sUSE_SDL=2 -sASYNCIFY -sASYNCIFY_STACK_SIZE=262144 -sSTACK_SIZE=4MB -sEMULATE_FUNCTION_POINTER_CASTS \
         -sINITIAL_MEMORY=128MB -sALLOW_MEMORY_GROWTH -sFORCE_FILESYSTEM -lidbfs.js \
         -sMODULARIZE -sEXPORT_ES6 -sEXPORT_NAME=createEngine -sENVIRONMENT=web \
-        -sEXPORTED_FUNCTIONS=_main,_WebInput_SetButtons,_WebPlatform_SetPaused \
+        -sEXPORTED_FUNCTIONS=_main,_WebInput_SetButtons,_WebPlatform_SetPaused,_WebPlatform_SetSpeed \
         -sEXPORTED_RUNTIME_METHODS=HEAPU8 \
         -Wl,--fatal-warnings --pre-js src/platform/web/web_pre.js
 done
