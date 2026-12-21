@@ -14,6 +14,7 @@ const romFile = { name: 'emerald.gba', mimeType: 'application/octet-stream', buf
 
 async function play(page) {
     await page.route('**/offsets/emerald.json', (route) => route.fulfill({ json: table }));
+    await page.route('**/offsets/emerald-es.json', (route) => route.fulfill({ status: 404 }));
     await page.route('**/engine/pokeemerald.mjs', (route) =>
         route.fulfill({ contentType: 'text/javascript', body: FAKE_ENGINE }));
     await page.goto('/');

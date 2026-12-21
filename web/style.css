@@ -155,6 +155,9 @@ progress::-moz-progress-bar { background: var(--accent); }
 .btn--plain { background: none; color: var(--accent-text); padding: 0 8px; }
 .btn--plain:disabled { color: var(--label-3); cursor: default; }
 .btn--strong { font-weight: 600; }
+/* White on #0062ce is 5.6:1 in both appearances (on the system blue it would be 4.0:1). */
+.btn--filled { background: #0062ce; color: #ffffff; font-weight: 600; }
+.btn--filled:disabled { opacity: 0.5; cursor: default; }
 .btn--tinted-destructive { background: var(--fill-2); color: var(--red-text); justify-self: center; }
 
 /* ---------- Play ---------- */
@@ -460,6 +463,7 @@ progress::-moz-progress-bar { background: var(--accent); }
     z-index: 3;
 }
 .quick-sheet { width: min(100vw - 24px, 400px); }
+.music-offer-actions { display: flex; justify-content: flex-end; gap: 8px; }
 .binding--listening { color: var(--accent-text); }
 
 @media (prefers-reduced-motion: reduce) {

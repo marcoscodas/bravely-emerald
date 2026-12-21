@@ -114,6 +114,87 @@ class HollowSources(Workdir):
         self.assertTrue(out.endswith("\t.byte 1\n"))
 
 
+class OverlayText(Workdir):
+    """The language overlay: its encoded text lists become holes; the rest is copied as is."""
+
+    def stage(self, seed):
+        overlay = pathlib.Path("l10n")
+        (overlay / "src").mkdir(parents=True)
+        (overlay / "data" / "text").mkdir(parents=True)
+        (overlay / "graphics").mkdir()
+        (overlay / "src" / "s.c").write_text(
+            "const u8 gLong[] = {0xC1,0xC2,0xC3,0xC4,0xC5,0xC6,0xC7,0xC8,0xFF};\n"
+            "const u8 gShort[] = {0xD1,0xD2,0xD3,0xFF};\n"
+            "const u8 gTiny[] = {0xE1,0xFF};\n"
+            "const u8 gKeys[] = {0xBB,0xBC,0xBD,0xBE,0x00,0xAD};\n"
+            "static const u8 sText_AlphabetUpperLower[] = {0xBB,0xBC,0xBD,0xBE,0xAB,0xFF};\n"
+            "int gValues[] = {0x10, 0x20, 0x30, 0x40};\n")
+        (overlay / "data" / "text" / "t.inc").write_text(
+            "gText_X::\n\t.byte 0xC1,0xC2,0xC3,0xC4,0xC5,0xC6,0xC7,0xC8,0xFF\n\t.byte 0\n")
+        (overlay / "graphics" / "p.4bpp").write_bytes(b"\x01\x02")
+        hollow.stage_text(seed, "l10n", f"l10n.{seed}", "holes.json")
+        return pathlib.Path(f"l10n.{seed}")
+
+    def test_text_lists_become_holes_of_the_same_size(self):
+        out = self.stage("a")
+        holes = {bytes.fromhex(h["data"]): h for h in json.loads(pathlib.Path("holes.json").read_text())}
+        long_text, short_text = bytes([0xC1, 0xC2, 0xC3, 0xC4, 0xC5, 0xC6, 0xC7, 0xC8, 0xFF]), bytes([0xD1, 0xD2, 0xD3, 0xFF])
+        self.assertEqual(set(holes), {long_text, short_text})  # one hole for the equal C and asm lists
+        self.assertTrue(holes[short_text]["pattern"])
+        self.assertNotIn("pattern", holes[long_text])
+        c = (out / "src" / "s.c").read_text()
+        marked = ",".join(f"0x{b:02X}" for b in hollow.hole_bytes(holes[long_text]["id"], 9, "a"))
+        self.assertIn("gLong[] = {" + marked + "};", c)
+        filled = ",".join(f"0x{b:02X}" for b in hollow.filler("a", holes[short_text]["id"], 4))
+        self.assertIn("gShort[] = {" + filled + "};", c)
+        self.assertIn("gTiny[] = {0xE1,0xFF};", c)  # too short to find again: stays
+        self.assertIn("gKeys[] = {0xBB,0xBC,0xBD,0xBE,0x00,0xAD};", c)  # no end mark: not text
+        self.assertIn("sText_AlphabetUpperLower[] = {0xBB,0xBC,0xBD,0xBE,0xAB,0xFF};", c)  # a table
+        self.assertIn("{0x10, 0x20, 0x30, 0x40}", c)  # not an encoded list
+        self.assertEqual((out / "data" / "text" / "t.inc").read_text(),
+                         f"gText_X::\n\t.byte {marked}\n\t.byte 0\n")
+        self.assertEqual((out / "graphics" / "p.4bpp").read_bytes(), b"\x01\x02")
+
+    def test_the_build_reads_data_files_from_the_overlay_first(self):
+        self.stage("a")
+        pathlib.Path("graphics").mkdir()
+        pathlib.Path("graphics/p.4bpp").write_bytes(b"\x09" * 16)
+        pathlib.Path("graphics/q.4bpp").write_bytes(b"\x07" * 16)
+        os.environ["WEB_OVERLAY"] = "l10n.a"
+        try:
+            _, holes = hollow.hollow_asm('\t.incbin "graphics/p.4bpp"\n\t.incbin "graphics/q.4bpp"\n', "data/g.s", "a")
+        finally:
+            del os.environ["WEB_OVERLAY"]
+        self.assertEqual([h["files"] for h in holes], [["l10n.a/graphics/p.4bpp"], ["graphics/q.4bpp"]])
+
+
+class OfferSamples(Workdir):
+    def test_lists_each_rom_sample_with_the_instruments_that_play_it(self):
+        address = 0x1040
+        pointer = struct.pack("<I", address)
+        # Two instruments point at the sample in both builds; filler bytes that look like the
+        # address in build a only do not count.
+        build_a = wasm_module([(0x1000, bytes(64) + b"\xAA" * 16 + pointer + bytes(12) + pointer + pointer)])
+        build_b = wasm_module([(0x1000, bytes(64) + b"\xBB" * 16 + pointer + bytes(12) + pointer + b"\xBB" * 4)])
+        pathlib.Path("a.wasm").write_bytes(build_a)
+        pathlib.Path("b.wasm").write_bytes(build_b)
+        pathlib.Path("link.map").write_text("    1040     1040       10     1 DirectSoundWaveData_test_bell\n")
+        pathlib.Path("sound_data.s").write_text(
+            'DirectSoundWaveData_test_bell: ; .global DirectSoundWaveData_test_bell\n'
+            ' .incbin "build-web/rom_samples/test_bell.bin"\n'
+            'DirectSoundWaveData_kept:\n .incbin "sound/direct_sound_samples/kept.bin"\n')
+        pathlib.Path("sound/direct_sound_samples").mkdir(parents=True)
+        pathlib.Path("sound/direct_sound_samples/test_bell.aif").write_bytes(b"x" * 30)
+        pathlib.Path("manifest.txt").write_text("ab" * 20 + "  sound/direct_sound_samples/test_bell.aif\n")
+        pathlib.Path("table.json").write_text(json.dumps({"format": 1, "assets": []}))
+        hollow.offer_samples("a.wasm", "link.map", "b.wasm", "link.map", "sound_data.s", "manifest.txt", "table.json")
+        table = json.loads(pathlib.Path("table.json").read_text())
+        self.assertEqual(table["samples"], [{
+            "name": "test_bell", "path": "sound/direct_sound_samples/test_bell.aif", "blob": "ab" * 20,
+            "size": 30, "at": 0x1040, "pointers": [0x1050, 0x1060],
+        }])
+
+
 class Table(Workdir):
     """Two builds of a made-up engine, with the holes holding fillers a and b."""
 
@@ -138,11 +219,22 @@ class Table(Workdir):
         (holes_dir / "s" / "song.json").write_text(json.dumps([song_hole]))
         pointer = struct.pack("<I", 0x4000)
 
+        # Overlay text: a long list (marker) that the game holds twice, and a short one (filler).
+        long_text, short_text = b"\xC1\xC2\xC3\xC4\xC5\xC6\xC7\xC8\xC9\xFF", b"\xD1\xD2\xD3\xFF"
+        rom[0x300000:0x30000A] = long_text
+        rom[0x300100:0x300104] = short_text
+        text_holes = [{"id": hollow.hole_id(t), "size": len(t), "data": t.hex(), "source": "src/s.c",
+                       **({"pattern": True} if len(t) < 8 else {})} for t in (long_text, short_text)]
+        (holes_dir / "text").mkdir()
+        (holes_dir / "text" / "overlay.json").write_text(json.dumps(text_holes))
+
         def build(seed, code, outside):
             song_body = bytearray(hollow.hole_bytes(song_id, 40, seed))
             song_body[16:20] = pointer
+            text = b"".join(hollow.text_bytes(h["id"], h["size"], seed) + b"\0\0"
+                            for h in (text_holes[0], text_holes[1], text_holes[0]))
             return wasm_module([(0x1000, outside + hollow.hole_bytes(holes[0]["id"], 300, seed)),
-                                (0x2000, bytes(song_body))], code)
+                                (0x2000, bytes(song_body)), (0x3000, text)], code)
 
         pathlib.Path("a.wasm").write_bytes(build("a", b"same", b"\1" * 64))
         pathlib.Path("b.wasm").write_bytes(build("b", code_b, outside_b))
@@ -166,6 +258,9 @@ class Table(Workdir):
             "mem:1040": (0x123456, 300),
             "mem:2000": (0x200000, 16),
             "mem:2014": (0x200014, 20),
+            "mem:3000": (0x300000, 10),
+            "mem:300c": (0x300100, 4),
+            "mem:3012": (0x300000, 10),
         })
         out = pathlib.Path("out.wasm").read_bytes()
         self.assertNotIn(hollow.MAGIC, out)
@@ -173,6 +268,7 @@ class Table(Workdir):
         image = hollow.memory_image(out)
         self.assertEqual(image[0x1040:0x1040 + 300], bytes(300))
         self.assertEqual(image[0x2010:0x2014], struct.pack("<I", 0x4000))  # the pointer stays
+        self.assertEqual(image[0x3000:0x301C], bytes(28))
 
     def test_refuses_when_the_code_depends_on_the_holes(self):
         self.make(code_b=b"folded 7")

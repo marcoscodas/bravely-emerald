@@ -70,6 +70,9 @@ build-ninja/
 /build-es/
 /build-web/
 /build-web3d/
+# The Spanish builds also hold the overlay read from the ROM (tools/l10n/stage_spanish.py).
+/build-web-es/
+/build-web3d-es/
 /build-win-es/
 /dist-es/
 

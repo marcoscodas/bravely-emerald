@@ -16,6 +16,7 @@ const lastPaused = (page) => lastCall(page, 'paused');
 
 test.beforeEach(async ({ page }) => {
     await page.route('**/offsets/emerald.json', (route) => route.fulfill({ json: table }));
+    await page.route('**/offsets/emerald-es.json', (route) => route.fulfill({ status: 404 }));
     await page.route('**/engine/pokeemerald.mjs', (route) =>
         route.fulfill({ contentType: 'text/javascript', body: FAKE_ENGINE }));
 });

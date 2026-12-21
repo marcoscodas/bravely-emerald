@@ -1,7 +1,7 @@
 // Page logic of the web build: loads the offset table, reuses the stored game-file pack when there
 // is one, and otherwise asks for the ROM once, checks it, extracts the pack and stores it. With the
-// pack in place it starts the game engine and wires the player's controls, the saved games and
-// Quick Save to it.
+// pack in place it starts the game engine and wires the player's controls, the saved games, Quick
+// Save and the higher-quality instruments to it.
 // Runs on the page's main thread. Original code for the web build (MIT).
 
 import { checkEmeraldHeader, sha1Hex } from './rom_check.js';
@@ -17,9 +17,19 @@ import {
     setQuickSaveEnabled, slotFile, StateBridge, writeSlot,
 } from './quick_state.js';
 import { QuickMenu } from './quick_menu.js';
+import {
+    applySamples, clearSamples, downloadSamples, hasAll, musicChoice, offeredSamples, setMusicChoice,
+    storedSamples,
+} from './music.js';
 
-const TABLE_URL = 'offsets/emerald.json';
-const ENGINE_URL = '../engine/pokeemerald.mjs';
+/**
+ * The engine builds the site can serve, one per supported dump: each is an engine with holes and
+ * the offset table that fills them from that dump. A build whose table is missing is left out.
+ */
+const BUILDS = [
+    { table: 'offsets/emerald.json', engine: '../engine/pokeemerald.mjs' },
+    { table: 'offsets/emerald-es.json', engine: '../engine-es/pokeemerald.mjs' },
+];
 const TOOLBAR_IDLE_MS = 2500;
 const TOAST_MS = 2000;
 const MEMORY_PREFIX = 'mem:';
@@ -65,8 +75,9 @@ function show(state, message) {
     ui.play.hidden = state !== 'playing';
 }
 
-async function loadTable() {
-    const response = await fetch(TABLE_URL, { cache: 'no-cache' });
+/** @returns {Promise<{table: object, tableId: string, engine: string} | null>} */
+async function loadBuild({ table: url, engine }) {
+    const response = await fetch(url, { cache: 'no-cache' });
     if (!response.ok) {
         return null;
     }
@@ -76,10 +87,14 @@ async function loadTable() {
     if (problem) {
         throw new Error(problem);
     }
-    return { table, tableId: await sha1Hex(new TextEncoder().encode(text)) };
+    return { table, tableId: await sha1Hex(new TextEncoder().encode(text)), engine };
 }
 
-async function importRom(file, table, tableId) {
+async function loadBuilds() {
+    return (await Promise.all(BUILDS.map(loadBuild))).filter(Boolean);
+}
+
+async function importRom(file, builds) {
     let rom = new Uint8Array(await file.arrayBuffer());
     if (isZip(rom)) {
         show('extracting', 'Opening the zip file…');
@@ -89,9 +104,13 @@ async function importRom(file, table, tableId) {
     if (!header.ok) {
         throw new Error(header.reason);
     }
-    if ((await sha1Hex(rom)) !== table.rom_sha1) {
-        throw new Error(`this dump (${header.code}) is not the one this build supports yet: ${table.rom_label}`);
+    const romSha1 = await sha1Hex(rom);
+    const build = builds.find((candidate) => candidate.table.rom_sha1 === romSha1);
+    if (!build) {
+        const supported = builds.map((candidate) => candidate.table.rom_label).join(', ');
+        throw new Error(`This dump (${header.code}) isn’t one this site supports: ${supported}.`);
     }
+    const { table, tableId } = build;
     show('extracting', 'Reading the game files from your ROM…');
     const assets = await extractAssets(rom, table, (done, total) => {
         ui.progress.max = total;
@@ -99,7 +118,59 @@ async function importRom(file, table, tableId) {
     });
     await savePack(tableId, header.code, assets);
     await requestPersistence();
-    return loadPack(tableId);
+    return { pack: await loadPack(tableId), build };
+}
+
+const music = {
+    dialog: document.getElementById('music-offer'),
+    size: document.getElementById('music-offer-size'),
+    yes: document.getElementById('music-offer-yes'),
+    no: document.getElementById('music-offer-no'),
+};
+
+function megabytes(bytes) {
+    return `${(bytes / 1e6).toFixed(1)} MB`;
+}
+
+/**
+ * After the ROM is read, asks once whether to download the higher-quality instruments, and does
+ * so if asked. Resolves when the game can start; a failed download leaves the ROM's instruments.
+ * @returns {Promise<string | null>} a message for the player when the download failed
+ */
+async function offerMusic(build) {
+    const samples = offeredSamples(build.table);
+    if (samples.length === 0 || musicChoice() !== null || !music.dialog) {
+        return null;
+    }
+    music.size.textContent = megabytes(samples.reduce((sum, sample) => sum + sample.size, 0));
+    const wanted = await new Promise((resolve) => {
+        const answer = (value) => () => {
+            music.dialog.close();
+            resolve(value);
+        };
+        music.yes.onclick = answer(true);
+        music.no.onclick = answer(false);
+        music.dialog.oncancel = (event) => {
+            event.preventDefault();
+            answer(false)();
+        };
+        music.dialog.showModal();
+        music.yes.focus();
+    });
+    setMusicChoice(wanted ? 'yes' : 'no');
+    if (!wanted) {
+        return null;
+    }
+    show('extracting', 'Downloading the instruments…');
+    try {
+        await downloadSamples(samples, (done, total) => {
+            ui.progress.max = total;
+            ui.progress.value = done;
+        });
+        return null;
+    } catch (error) {
+        return `${error.message} The game plays your ROM’s instruments; try again in Settings.`;
+    }
 }
 
 async function removeGameFiles() {
@@ -126,18 +197,25 @@ function fitGameAspect(engine) {
 
 /**
  * Starts the engine, or says it is missing. Resolves once the game runs.
- * @param {string} tableId the offset table's SHA-1, which names this engine build
+ * @param {{tableId: string, engine: string, table: object}} build the engine build the pack fills;
+ *        its tableId (the offset table's SHA-1) names the build
+ * @param {string | null} [notice] a message to show once the game runs
  */
-async function startGame(pack, tableId) {
+async function startGame(pack, { tableId, engine: engineUrl, table }, notice = null) {
     show('loading', 'Starting the game…');
     let createEngine;
     try {
-        ({ default: createEngine } = await import(ENGINE_URL));
+        ({ default: createEngine } = await import(engineUrl));
     } catch {
         ui.readyDetail.textContent = `${pack.assets.size} game files from your ROM (${pack.romCode}) are saved in this browser.`;
         show('ready', 'The game engine isn’t built yet. See docs/WEB_BUILD.md to build it.');
         return;
     }
+
+    const samples = offeredSamples(table);
+    const stored = samples.length > 0 ? await storedSamples() : new Map();
+    let samplesPending = stored.size > 0;
+    let engineModule = null;
 
     let engine = null;
     const paused = new Set();
@@ -220,6 +298,21 @@ async function startGame(pack, tableId) {
             if (!open) ui.canvas.focus();
         },
         onRemoveFiles: removeGameFiles,
+        music: samples.length === 0 ? null : {
+            size: samples.reduce((sum, sample) => sum + sample.size, 0),
+            stored: () => hasAll(samples, stored),
+            download: async (onProgress) => {
+                const all = await downloadSamples(samples, onProgress);
+                setMusicChoice('yes');
+                for (const [sha1, bytes] of all) stored.set(sha1, bytes);
+            },
+            remove: async () => {
+                await clearSamples();
+                setMusicChoice('no');
+                stored.clear();
+            },
+            restart: () => location.reload(),
+        },
         savedGames: {
             available: () => Boolean(engine?.FS),
             list: () => listSaves(engine.FS),
@@ -304,27 +397,43 @@ async function startGame(pack, tableId) {
         canvas: ui.canvas,
         // Files the engine fetches next to itself (the 3D build's pokeemerald.data), found from
         // the engine's folder rather than the page's.
-        locateFile: (path) => new URL(path, new URL(ENGINE_URL, import.meta.url)).href,
+        locateFile: (path) => new URL(path, new URL(engineUrl, import.meta.url)).href,
         print: () => {},
         printErr: () => {},
-        preRun: [(module) => fillHoles(module.HEAPU8, pack.assets)],
-        webStateService: bridge.service,
+        preRun: [(module) => {
+            fillHoles(module.HEAPU8, pack.assets);
+            engineModule = module;
+        }],
+        webStateService: (stack) => {
+            // The downloaded instruments go in at the first frame: the game runs, so malloc is
+            // safe, and no note has played yet.
+            if (samplesPending && typeof engineModule?._malloc === 'function') {
+                samplesPending = false;
+                applySamples(engineModule, samples, stored);
+            }
+            bridge.service(stack);
+        },
         onAbort: () => show('error', 'The game stopped. Reload the page to start again.'),
     });
     bridge.attach(engine);
     fitGameAspect(engine);
+    if (notice) {
+        toast(notice);
+    }
     engine._WebPlatform_SetPaused(paused.size > 0 ? 1 : 0);
     engine._WebInput_SetButtons(Math.max(input.mask, 0));
     applySpeed();
 }
 
-function watchPicker(table, tableId) {
+function watchPicker(builds) {
     const take = async (file) => {
         if (!file) {
             return;
         }
         try {
-            await startGame(await importRom(file, table, tableId), tableId);
+            const { pack, build } = await importRom(file, builds);
+            const problem = await offerMusic(build);
+            await startGame(pack, build, problem);
         } catch (error) {
             show('error', error.message);
         }
@@ -349,19 +458,21 @@ function watchPicker(table, tableId) {
 }
 
 async function start() {
-    const loaded = await loadTable();
-    if (!loaded) {
+    const builds = await loadBuilds();
+    if (builds.length === 0) {
         show('no-table', 'This build has no offset table yet, so it can’t read a ROM. See docs/WEB_BUILD.md.');
         return;
     }
-    const { table, tableId } = loaded;
-    const pack = await loadPack(tableId);
-    if (pack) {
-        await startGame(pack, tableId);
-        return;
+    // The stored pack names the build it was made for: the dump the player chose last.
+    for (const build of builds) {
+        const pack = await loadPack(build.tableId);
+        if (pack) {
+            await startGame(pack, build);
+            return;
+        }
     }
     show('need-rom', 'To play, choose your own Pokémon Emerald ROM.');
-    watchPicker(table, tableId);
+    watchPicker(builds);
 }
 
 ui.forget.addEventListener('click', removeGameFiles);

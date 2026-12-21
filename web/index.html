@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self' 'wasm-unsafe-eval'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https://raw.githubusercontent.com">
 <title>Bravely Emerald</title>
 <link rel="stylesheet" href="style.css">
 <script type="module" src="src/main.js"></script>
@@ -122,6 +122,14 @@
       <p id="quick-note" class="note group-note"></p>
       <input id="quick-import" class="visually-hidden" type="file" accept=".bequick" tabindex="-1" aria-hidden="true">
     </section>
+    <section id="music-group" class="group" aria-labelledby="music-title" hidden>
+      <h3 id="music-title" class="group-title">Instruments</h3>
+      <div id="music-row" class="list" role="list"></div>
+      <p id="music-note" class="note group-note">The game plays the instruments in your ROM. The PC version plays
+        higher-quality recordings of many of them, which your browser can download from the public
+        pokeemerald-multiplatform project on GitHub.</p>
+    </section>
+
     <div class="list">
       <button id="remove-files" class="list-row list-row--destructive" type="button">Remove Game Files</button>
     </div>
@@ -137,6 +145,20 @@
       <button id="quick-menu-close" class="btn btn--plain btn--strong" type="button">Done</button>
     </header>
     <div id="quick-menu-slots" class="list" role="list"></div>
+  </div>
+</dialog>
+
+<dialog id="music-offer" class="sheet quick-sheet" aria-labelledby="music-offer-title" tabindex="-1">
+  <div class="sheet-body">
+    <h2 id="music-offer-title" class="t-headline">Higher-Quality Instruments?</h2>
+    <p class="note">The game plays the instruments in your ROM. The PC version plays higher-quality recordings
+      of many of them. Your browser can download them once from the public pokeemerald-multiplatform project
+      on GitHub (<span id="music-offer-size"></span>) and keep them here. You can change this later in
+      Settings.</p>
+    <div class="music-offer-actions">
+      <button id="music-offer-no" class="btn btn--plain" type="button">Not Now</button>
+      <button id="music-offer-yes" class="btn btn--filled" type="button">Download</button>
+    </div>
   </div>
 </dialog>
 </body>

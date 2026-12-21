@@ -12,9 +12,11 @@ equal data gives equal holes. The steps:
 
     hollow.py c   SEED IN.i SRC OUT.i OUT_DATA.s HOLES.json  # C, after cpp, before preproc
     hollow.py asm SEED IN.s SRC OUT.s HOLES.json    # data .s, after preproc: .incbin -> hole
+    hollow.py text SEED OVERLAY OUT_DIR HOLES.json  # language overlay: its text lists -> holes
     (elf2wasm_data.py convert ... --hollow HOLES.json KEY SEED)  # songs: all but the pointers
     hollow.py table A.wasm A.map B.wasm B.map ROM HOLES_DIR OUT.wasm OUT_TABLE.json
     hollow.py rom-samples ROM SOUND_DATA.s OUT_DIR             # see rom_samples()
+    hollow.py samples A.wasm A.map B.wasm B.map SOUND_DATA.s MANIFEST TABLE.json  # see offer_samples()
 
 The engine is built twice, with the holes holding two different pseudo-random fillers (seeds a and
 b). `table` checks that the two builds have the same code and the same memory outside the holes,
@@ -28,7 +30,9 @@ Original code for the web build (MIT).
 
 import hashlib
 import json
+import os
 import pathlib
+import shutil
 import re
 import struct
 import sys
@@ -37,7 +41,8 @@ MAGIC = b"\xb7\xe3\x0d\x1e"
 MARKER_SIZE = 8
 TABLE_FORMAT = 1
 ROM_SIZE = 16 * 1024 * 1024
-KNOWN_DUMPS = {"f3ae088181bf583e55daf962a92bb46f4f1d07b7": "USA/Europe 1.0"}
+KNOWN_DUMPS = {"f3ae088181bf583e55daf962a92bb46f4f1d07b7": "USA/Europe 1.0",
+               "fe1558a3dcb0360ab558969e09b690888b846dd9": "Spain 1.0"}
 # A whole array defined by INCBIN: `static const u16 sName[] = INCBIN_U16("a", "b");`.
 INCBIN_ARRAY = re.compile(
     r"^(?P<lead>[ \t]*)(?P<decl>(?:(?:static|const|__attribute__\(\(aligned\(\d+\)\)\))\s+)*"
@@ -49,6 +54,15 @@ DIM_EXPR = re.compile(r"[0-9a-fA-FxX\s()+*/-]*")
 INCBIN_C = re.compile(r"\bINCBIN_([US])(8|16|32)\s*\(((?:\s*\"[^\"\n]*\"\s*,?)+)\)")
 INCBIN_ASM = re.compile(r'^(\s*)\.incbin\s+"([^"]+)"\s*$', re.M)
 C_DECLARATOR = re.compile(r"(\w+)\s*\[[^\]]*\]\s*=\s*$")
+
+
+def game_file(path: str) -> str:
+    """A data file as the build reads it: the language overlay's copy first (WEB_OVERLAY, as
+    preproc -O does), then the tree's own."""
+    overlay = os.environ.get("WEB_OVERLAY")
+    if overlay and not os.path.isabs(path) and os.path.isfile(os.path.join(overlay, path)):
+        return os.path.join(overlay, path)
+    return path
 
 
 def hole_id(data: bytes) -> int:
@@ -87,7 +101,7 @@ def hollow_c(text: str, src: str, seed: str) -> tuple[str, str, list[dict]]:
 
     def extern(match: re.Match) -> str:
         width = int(match.group("bits")) // 8
-        paths = re.findall(r'"([^"]*)"', match.group("files"))
+        paths = [game_file(p) for p in re.findall(r'"([^"]*)"', match.group("files"))]
         data = b"".join(pathlib.Path(p).read_bytes() for p in paths)
         dims = re.findall(r"\[([^\]]*)\]", match.group("dims"))
         try:
@@ -134,7 +148,7 @@ def hollow_c(text: str, src: str, seed: str) -> tuple[str, str, list[dict]]:
 
     def replace(match: re.Match) -> str:
         signed, bits = match.group(1) == "S", int(match.group(2))
-        paths = re.findall(r'"([^"]*)"', match.group(3))
+        paths = [game_file(p) for p in re.findall(r'"([^"]*)"', match.group(3))]
         data = b"".join(pathlib.Path(p).read_bytes() for p in paths)
         size = len(data)
         width = bits // 8
@@ -164,7 +178,7 @@ def hollow_asm(text: str, src: str, seed: str) -> tuple[str, list[dict]]:
     holes = []
 
     def replace(match: re.Match) -> str:
-        indent, path = match.group(1), match.group(2)
+        indent, path = match.group(1), game_file(match.group(2))
         data = pathlib.Path(path).read_bytes()
         size = len(data)
         ident = hole_id(data)
@@ -180,6 +194,78 @@ def hollow_asm(text: str, src: str, seed: str) -> tuple[str, list[dict]]:
         return "\n".join(lines)
 
     return INCBIN_ASM.sub(replace, text), holes
+
+
+# --------------------------------------------------------------------------- language overlay text
+
+# The language overlay (tools/l10n/stage_spanish.py) holds the game's text read from the player's
+# ROM, already encoded: `{0xCA,0xD5,...}` in C and `.byte 0xCA,0xD5,...` in the data files. Each
+# such list that holds the end mark (0xFF) becomes a hole, so the published engine holds none of
+# that text either. Lists under TEXT_MIN bytes (a letter and the end mark) stay: too short to find
+# again without a marker. So do lists without the end mark: those are tables of characters (the
+# naming screen's keyboard rows, the digits), which the compiler folds into the code that reads
+# them, and they hold no text.
+TEXT_C = re.compile(r"\{(0x[0-9A-Fa-f]{2}(?:,0x[0-9A-Fa-f]{2})+)\}")
+TEXT_ASM = re.compile(r"^([ \t]*\.byte[ \t]+)(0x[0-9A-Fa-f]{2}(?:,0x[0-9A-Fa-f]{2})+)([ \t]*)$", re.M)
+TEXT_SUFFIXES = (".c", ".h", ".s", ".inc")
+TEXT_MIN = 4
+TEXT_END = 0xFF
+# C arrays that hold the end mark but are character tables too, which the code reads at fixed
+# places: the naming screen's alphabet (A-Z, a-z, "!"). The build stops when one is missed (`table`).
+TEXT_KEEP = {"sText_AlphabetUpperLower"}
+C_ARRAY_NAME = re.compile(r"(\w+)\s*(?:\[[^\]\n]*\]\s*)+=\s*$")
+
+
+def text_bytes(ident: int, size: int, seed: str) -> bytes:
+    """A text hole while it is built: the marker when it fits, otherwise filler alone (found by
+    its filler, which differs in the two builds)."""
+    return hole_bytes(ident, size, seed) if size >= MARKER_SIZE else filler(seed, ident, size)
+
+
+def hollow_text(text: str, src: str, seed: str, holes: dict) -> str:
+    def swap(listed: str) -> str | None:
+        data = bytes(int(x, 16) for x in listed.split(","))
+        if len(data) < TEXT_MIN or TEXT_END not in data:
+            return None
+        ident = hole_id(data)
+        holes.setdefault(ident, {"id": ident, "size": len(data), "data": data.hex(), "source": src,
+                                 **({} if len(data) >= MARKER_SIZE else {"pattern": True})})
+        return ",".join(f"0x{b:02X}" for b in text_bytes(ident, len(data), seed))
+
+    def c_list(match: re.Match) -> str:
+        name = C_ARRAY_NAME.search(text, text.rfind("\n", 0, match.start()) + 1, match.start())
+        if name and name.group(1) in TEXT_KEEP:
+            return match.group(0)
+        new = swap(match.group(1))
+        return match.group(0) if new is None else "{" + new + "}"
+
+    def asm_list(match: re.Match) -> str:
+        new = swap(match.group(2))
+        return match.group(0) if new is None else match.group(1) + new + match.group(3)
+
+    text = TEXT_C.sub(c_list, text) if src.endswith((".c", ".h")) else text
+    return TEXT_ASM.sub(asm_list, text) if src.endswith((".s", ".inc")) else text
+
+
+def stage_text(seed: str, overlay: str, out: str, holes_path: str) -> None:
+    """Copies the overlay to OUT with every text list turned into a hole (same size). A file whose
+    copy would not change is left alone, so the build redoes only what changed."""
+    src_root, out_root, holes = pathlib.Path(overlay), pathlib.Path(out), {}
+    for path in sorted(src_root.rglob("*")):
+        if not path.is_file():
+            continue
+        rel = path.relative_to(src_root).as_posix()
+        target = out_root / rel
+        target.parent.mkdir(parents=True, exist_ok=True)
+        if path.suffix in TEXT_SUFFIXES:
+            text = path.read_text(errors="surrogateescape")
+            content = hollow_text(text, rel, seed, holes).encode("utf-8", "surrogateescape")
+        else:
+            content = path.read_bytes()
+        if not target.is_file() or target.read_bytes() != content:
+            target.write_bytes(content)
+    write_holes(holes_path, list(holes.values()))
+    print(f"{len(holes)} text holes ({sum(h['size'] for h in holes.values())} bytes) in {out}")
 
 
 # --------------------------------------------------------------------------- sound samples
@@ -258,6 +344,48 @@ def rom_samples(rom: bytes, text: str, out_dir: pathlib.Path) -> tuple[str, int]
         return match.group(1) + (out_dir / pathlib.Path(path).name).as_posix() + match.group(3)
 
     return SAMPLE_INCBIN.sub(point, text), len(replaced)
+
+
+SAMPLE_LABEL = re.compile(r'^(DirectSoundWaveData_\w+):[^\n]*\n\s*\.incbin\s+"[^"]*/rom_samples/(\w+)\.bin"', re.M)
+
+
+def offer_samples(a_path, a_map, b_path, b_map, sound_data, manifest, table_path) -> None:
+    """Adds to the table the instrument samples the page may swap for the downloaded ones (see
+    web/src/music.js): those rom_samples() took from the ROM because the downloaded file differs.
+    For each, the .aif the player's browser downloads (path, git blob id from the asset manifest, as
+    tools/fetch_assets.sh checks it, and size), the ROM sample's address in the engine, and every address
+    that holds that address (the instruments that play it). Those are found in both builds and must
+    agree, so filler bytes that happen to look like an address do not count."""
+    blobs = {}
+    for line in pathlib.Path(manifest).read_text().splitlines():
+        parts = line.split()
+        if len(parts) == 2:
+            blobs[parts[1]] = parts[0]
+    images = [memory_image(pathlib.Path(p).read_bytes()) for p in (a_path, b_path)]
+    maps = [map_symbols(pathlib.Path(m).read_text()) for m in (a_map, b_map)]
+    samples = []
+    for label, name in SAMPLE_LABEL.findall(pathlib.Path(sound_data).read_text()):
+        path = f"sound/direct_sound_samples/{name}.aif"
+        at = maps[0].get(label)
+        if at is None or maps[1].get(label) != at:
+            sys.exit(f"{label} is not in both link maps at the same address")
+        if path not in blobs or not pathlib.Path(path).is_file():
+            sys.exit(f"{path} is not in the asset manifest or not downloaded")
+        needle = struct.pack("<I", at)
+        pointers, found = [], images[0].find(needle)
+        while found >= 0:
+            if images[1][found:found + 4] == needle:
+                pointers.append(found)
+            found = images[0].find(needle, found + 1)
+        if not pointers:
+            sys.exit(f"nothing in the engine points at {label}")
+        samples.append({"name": name, "path": path, "blob": blobs[path],
+                        "size": pathlib.Path(path).stat().st_size, "at": at, "pointers": pointers})
+    table = json.loads(pathlib.Path(table_path).read_text())
+    table["samples"] = samples
+    pathlib.Path(table_path).write_text(json.dumps(table, separators=(",", ":")) + "\n")
+    print(f"{len(samples)} instrument samples the page may swap "
+          f"({sum(s['size'] for s in samples)} bytes to download, {sum(len(s['pointers']) for s in samples)} pointers)")
 
 
 # --------------------------------------------------------------------------- wasm module
@@ -395,6 +523,20 @@ def locate(wasm: bytes, map_text: str, holes: dict, by_symbol: dict) -> list[tup
     return sorted(placed, key=lambda p: p[0])
 
 
+def locate_patterns(image_a: bytes, image_b: bytes, patterns: dict) -> list[tuple[int, dict]]:
+    """Holes too small for a marker and without a symbol (short text): every place where build a
+    holds the hole's filler a and build b, at the same address, its filler b."""
+    placed = []
+    for hole in patterns.values():
+        mine, other = (filler(seed, hole["id"], hole["size"]) for seed in ("a", "b"))
+        at = image_a.find(mine)
+        while at >= 0:
+            if image_b[at:at + len(other)] == other:
+                placed.append((at, hole))
+            at = image_a.find(mine, at + 1)
+    return placed
+
+
 def clear(wasm: bytearray, spans: list[tuple[int, int]]) -> None:
     """Zeroes memory ranges [address, address + length) in the module's data segments."""
     for address, start, length in data_segments(bytes(wasm)):
@@ -410,11 +552,14 @@ def build_table(a_path, a_map, b_path, b_map, rom_path, holes_dir, out_wasm, out
     rom = pathlib.Path(rom_path).read_bytes()
     if len(rom) != ROM_SIZE:
         sys.exit(f"{rom_path} is not a 16 MB ROM")
-    holes, by_symbol = {}, {}
+    holes, by_symbol, patterns = {}, {}, {}
     for sidecar in sorted(pathlib.Path(holes_dir).rglob("*.json")):
         for hole in json.loads(sidecar.read_text()):
             if "symbol" in hole:
                 by_symbol[hole["symbol"]] = hole
+                continue
+            if hole.get("pattern"):
+                patterns[hole["id"]] = hole
                 continue
             known = holes.get(hole["id"])
             if known and (real_bytes(known), runs_of(known)) != (real_bytes(hole), runs_of(hole)):
@@ -430,6 +575,8 @@ def build_table(a_path, a_map, b_path, b_map, rom_path, holes_dir, out_wasm, out
     placed = locate(bytes(a), a_map_text, holes, by_symbol)
     if [p for p, _ in placed] != [p for p, _ in locate(bytes(b), b_map_text, holes, by_symbol)]:
         sys.exit("the holes lie in different places in the two builds")
+    placed = sorted(placed + locate_patterns(memory_image(bytes(a)), memory_image(bytes(b)), patterns),
+                    key=lambda p: p[0])
     spans = [(address + start, length) for address, hole in placed for start, length in runs_of(hole)]
     clear(a, spans)
     clear(b, spans)
@@ -490,8 +637,12 @@ def main() -> None:
         new, holes = hollow_asm(text, src, seed)
         pathlib.Path(out).write_text(new, errors="surrogateescape")
         write_holes(holes_path, holes)
+    elif len(args) == 5 and args[0] == "text":
+        stage_text(*args[1:])
     elif len(args) == 9 and args[0] == "table":
         build_table(*args[1:])
+    elif len(args) == 8 and args[0] == "samples":
+        offer_samples(*args[1:])
     elif len(args) == 4 and args[0] == "rom-samples":
         rom = pathlib.Path(args[1]).read_bytes()
         text, count = rom_samples(rom, pathlib.Path(args[2]).read_text(), pathlib.Path(args[3]))

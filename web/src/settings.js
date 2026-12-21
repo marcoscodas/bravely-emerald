@@ -1,6 +1,6 @@
 // The Settings sheet: the game speed, the key or controller button each GBA button and Fast
-// Forward use, on phones and tablets the on-screen controls' layout, the saved games and Quick
-// Save. Settings apply on Done and are dropped on Cancel; downloads and imports happen at once.
+// Forward use, on phones and tablets the on-screen controls' layout, the saved games, Quick Save
+// and the higher-quality instruments. Settings apply on Done and are dropped on Cancel; downloads and imports happen at once.
 // Runs on the page's main thread. Original code for the web build (MIT).
 
 import {
@@ -67,8 +67,19 @@ export class ControlsSheet {
      *     download, check (a picked file, to its flash) and import
      * @param {object} [options.quickSave] the quick-save slots (main.js): enabled, setEnabled, list,
      *     download, import
+     * @param {object} [options.music] the higher-quality instruments (main.js): size, stored,
+     *     download, remove, restart
      */
-    constructor({ input, onOpenChange, onRemoveFiles, speeds, onSpeeds, touch = null, savedGames = null, quickSave = null }) {
+    constructor({
+        input, onOpenChange, onRemoveFiles, speeds, onSpeeds, touch = null, savedGames = null, quickSave = null,
+        music = null,
+    }) {
+        this.music = music;
+        this.musicGroup = document.getElementById('music-group');
+        this.musicRow = document.getElementById('music-row');
+        this.musicNote = document.getElementById('music-note');
+        this.musicNoteText = this.musicNote?.textContent ?? '';
+        this.musicBusy = false;
         this.savedGames = savedGames;
         this.quickSave = quickSave;
         this.savesList = document.getElementById('saved-games');
@@ -184,6 +195,7 @@ export class ControlsSheet {
         this.render();
         this.renderSaves();
         this.renderQuick();
+        this.renderMusic();
         this.onOpenChange(true);
         this.dialog.showModal();
     }
@@ -296,6 +308,51 @@ export class ControlsSheet {
     groupNote(element, message, usual = '') {
         element.textContent = message ?? usual;
         element.dataset.state = message ? 'error' : '';
+    }
+
+    renderMusic(progress = null) {
+        if (!this.musicGroup) {
+            return;
+        }
+        this.musicGroup.hidden = !this.music;
+        if (!this.music) {
+            return;
+        }
+        const stored = this.music.stored();
+        const size = `${(this.music.size / 1e6).toFixed(1)} MB`;
+        this.musicRow.replaceChildren(slotRow({
+            name: 'Higher-Quality Instruments',
+            detail: progress ?? (stored ? 'Downloaded' : `${size} from GitHub`),
+            actions: [stored
+                ? { label: 'Remove', disabled: this.musicBusy, onClick: () => this.musicAction('remove') }
+                : { label: 'Download', disabled: this.musicBusy, onClick: () => this.musicAction('download') }],
+        }));
+    }
+
+    async musicAction(kind) {
+        this.musicBusy = true;
+        this.groupNote(this.musicNote, null, this.musicNoteText);
+        try {
+            if (kind === 'download') {
+                await this.music.download((done, total) => this.renderMusic(
+                    `Downloading… ${Math.floor((100 * done) / Math.max(total, 1))}%`));
+            } else {
+                await this.music.remove();
+            }
+        } catch (error) {
+            this.musicBusy = false;
+            this.renderMusic();
+            this.groupNote(this.musicNote, error.message);
+            return;
+        }
+        this.musicBusy = false;
+        this.renderMusic();
+        const change = kind === 'download' ? 'play the new instruments' : 'go back to your ROM’s instruments';
+        if (confirm(`The game restarts to ${change}. Progress since your last save is lost.\n\nRestart now?`)) {
+            this.music.restart();
+        } else {
+            this.groupNote(this.musicNote, null, 'The change applies the next time the game starts.');
+        }
     }
 
     async renderSaves() {

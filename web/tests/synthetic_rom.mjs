@@ -94,3 +94,52 @@ export function makeZip(files) {
     end.writeUInt32LE(offset, 16);
     return new Uint8Array(Buffer.concat([...locals, directory, end]));
 }
+
+/**
+ * A made-up mono AIFF instrument sample, laid out as the pokeemerald .aif files are: COMM, MARK and
+ * INST (a sustain loop between two markers), then SSND.
+ * @param {{bits?: 8 | 16, rate?: number, frames: number[], loop?: {start: number, end: number} | null}} options
+ */
+export function makeAif({ bits = 8, rate = 13379, frames, loop = null }) {
+    const chunk = (id, body) => {
+        const head = Buffer.alloc(8);
+        head.write(id, 0, 'latin1');
+        head.writeUInt32BE(body.length, 4);
+        return Buffer.concat([head, body, body.length % 2 ? Buffer.alloc(1) : Buffer.alloc(0)]);
+    };
+    const comm = Buffer.alloc(18);
+    comm.writeUInt16BE(1, 0);
+    comm.writeUInt32BE(frames.length, 2);
+    comm.writeUInt16BE(bits, 6);
+    const exponent = Math.floor(Math.log2(rate));
+    comm.writeUInt16BE(16383 + exponent, 8);
+    comm.writeUInt32BE((rate * 2 ** (31 - exponent)) >>> 0, 10);
+    const parts = [chunk('COMM', comm)];
+    if (loop) {
+        const marker = (id, position, name) => {
+            const label = Buffer.from(name, 'latin1');
+            const padded = Buffer.concat([Buffer.from([label.length]), label, label.length % 2 ? Buffer.alloc(0) : Buffer.alloc(1)]);
+            const head = Buffer.alloc(6);
+            head.writeUInt16BE(id, 0);
+            head.writeUInt32BE(position, 2);
+            return Buffer.concat([head, padded]);
+        };
+        const count = Buffer.alloc(2);
+        count.writeUInt16BE(2, 0);
+        parts.push(chunk('MARK', Buffer.concat([count, marker(1, loop.start, 'START'), marker(2, loop.end, 'END')])));
+        const inst = Buffer.alloc(20);
+        inst[0] = 60;
+        inst.writeUInt16BE(1, 8);
+        inst.writeUInt16BE(1, 10);
+        inst.writeUInt16BE(2, 12);
+        parts.push(chunk('INST', inst));
+    }
+    const pcm = bits === 8 ? Buffer.from(frames.map((v) => v & 0xff))
+        : Buffer.concat(frames.map((v) => { const b = Buffer.alloc(2); b.writeInt16BE(v, 0); return b; }));
+    parts.push(chunk('SSND', Buffer.concat([Buffer.alloc(8), pcm])));
+    const body = Buffer.concat([Buffer.from('AIFF', 'latin1'), ...parts]);
+    const form = Buffer.alloc(8);
+    form.write('FORM', 0, 'latin1');
+    form.writeUInt32BE(body.length, 4);
+    return new Uint8Array(Buffer.concat([form, body]));
+}

@@ -1,9 +1,9 @@
 # Web build
 
 Work in progress, proposed in [issue #19](https://github.com/marcoscodas/bravely-emerald/issues/19): Bravely
-Emerald in a desktop browser, served from GitHub Pages. For now it runs the classic 2D game (the GBA
-picture); the HD-2D layer (voxel world, native UI) is not part of it yet, and
-`src/platform/web/web_hooks.c` answers its hooks with "off".
+Emerald in the browser, served from GitHub Pages. It builds the classic 2D game (the GBA picture), or
+with `WEB_3D=1` the HD-2D layer (voxel world, the port's own menus), in English or, with `WEB_LANG=es`,
+in Spanish.
 
 ## No game data on the site
 
@@ -52,6 +52,64 @@ The ROM is read only to find each hole's bytes in it and to take the instrument 
 writes `web/engine/pokeemerald.mjs`, `web/engine/pokeemerald.wasm` and `web/offsets/emerald.json`
 (git-ignored for now). They belong together: a new build gives a new table, and the page then asks for
 the ROM again. Without them the page says it cannot read a ROM yet, or that the engine is not built.
+
+## Spanish (BPES)
+
+`WEB_LANG=es` builds the Spanish game for the Spanish dump (`POKEMON EMER` / `BPES`, SHA-1
+`fe1558a3dcb0360ab558969e09b690888b846dd9`), which is then the ROM argument:
+
+```sh
+WEB_LANG=es tools/web/build_engine.sh /path/to/esmeralda.gba         # 2D
+WEB_LANG=es WEB_3D=1 tools/web/build_engine.sh /path/to/esmeralda.gba  # HD-2D
+```
+
+It writes `web/engine-es/` and `web/offsets/emerald-es.json`. The page loads every table it finds and
+picks the build whose `rom_sha1` matches the dump the player chooses. The stored game files name the
+table they were cut for, so the next visit starts the same build.
+
+As the CMake build does (`docs/SPANISH.md`), `tools/l10n/stage_spanish.py` reads the Spanish text and
+graphics from the ROM into an overlay (`build-web-es/l10n/`). An overlay file replaces the tree's file
+of the same path. The flags are the same as in CMake: `-DGAME_LANGUAGE_OVERRIDE=LANGUAGE_SPANISH`,
+the overlay's `-iquote` folders, `preproc -O`, and `DECK_GAME_LANG "es"`.
+
+The overlay is the player's data too, so the Spanish engine holds none of its text:
+
+- **The text lists become holes.** The overlay holds the text already encoded, as `{0xCA,0xD5,...}` in
+  C and `.byte 0xCA,0xD5,...` in the data files. `hollow.py text` copies the overlay twice, once per
+  filler, with each such list replaced by a hole of the same size. Variant a builds from one copy and
+  b from the other.
+- **Short holes are found by their filler.** A hole of 8 bytes or more carries a marker. A shorter one
+  is found where build a holds its filler a and build b, at the same address, its filler b.
+- **Every list of 4 bytes or more is in the ROM as is.** That is 16,985 lists, about 1 MB.
+
+Some lists stay as they are:
+
+- **Lists under 4 bytes**, which are at most a letter and the end mark: too short to find again.
+- **Lists without the end mark (0xFF).** These are tables of characters, not text: the naming
+  screen's keyboard rows, the digits and the color codes. The compiler folds them into the code that
+  reads them, so they could not be holes anyway.
+
+The overlay's graphics are INCBIN files like the others: `hollow.py` reads them from the overlay
+first, as `preproc -O` does.
+
+## Higher-quality instruments
+
+The engine plays the instrument samples in the player's ROM. The desktop and Deck builds play the
+ones `tools/fetch_assets.sh` downloads instead, and 76 of them are recorded at a higher rate (about
+42 kHz instead of 13 kHz). Those are not in the ROM, and the site does not serve them.
+
+- **The player chooses.** After the ROM is read, the page asks once whether to download them (5.4 MB).
+  Settings has an Instruments group to download them later or remove them.
+- **The browser downloads them.** They come from the same public repository and commit as
+  `fetch_assets.sh`, from `raw.githubusercontent.com` (the only other origin the page's CSP allows).
+  Each `.aif` is checked against its git blob id in `tools/assets/manifest.txt`.
+- **They are converted and kept.** `web/src/music.js` converts each one as `tools/aif2pcm` does,
+  byte for byte the same on all 105 samples, and keeps the result in IndexedDB.
+- **The engine plays them.** `hollow.py samples` lists in the offset table each sample that
+  `rom-samples` took from the ROM: its address, and every address in the engine that points at it.
+  Those pointers are found in both builds, so filler bytes that look like an address do not count.
+  At the game's first frame the page copies each downloaded sample into memory it gets from
+  `malloc` and points the instruments at it. That is before any note plays.
 
 ## Playing
 
@@ -151,6 +209,9 @@ gh release create web-engine-<commit> web/engine/pokeemerald.mjs web/engine/poke
     web/offsets/emerald.json --target <commit> --title "Web engine <commit>"
 ```
 
-Then run the workflow with `engine_release` set to that tag. The deploy checks that the table was made
-for that exact engine (its `engine_sha1`). Without `engine_release` it deploys the page alone, which
-says it cannot read a ROM yet.
+Add `web/engine/pokeemerald.data` when the engine is the HD-2D build (`WEB_3D=1`). The Spanish build
+goes in a release of its own, with `web/engine-es/pokeemerald.*` and `web/offsets/emerald-es.json`.
+
+Then run the workflow with `engine_release` set to that tag, and `engine_release_es` to the Spanish
+one. The deploy checks that each table was made for that exact engine (its `engine_sha1`). Without
+`engine_release` it deploys the page alone, which says it cannot read a ROM yet.

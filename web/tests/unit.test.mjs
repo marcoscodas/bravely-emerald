@@ -1,4 +1,5 @@
-// Unit tests for the ROM check, the pack extraction, the controls, saved games and quick save. Run: node --test web/tests/
+// Unit tests for the ROM check, the pack extraction, the controls, saved games, quick save and the
+// downloaded instruments. Run: node --test web/tests/
 // Original code for the web build (MIT).
 
 import assert from 'node:assert/strict';
@@ -17,7 +18,8 @@ import {
     hotkeyAction, parseSlotFile, quickSaveEnabled, setQuickSaveEnabled, slotFile, StateBridge,
 } from '../src/quick_state.js';
 import { quickKeys } from '../src/settings.js';
-import { BLOBS, makeRom, makeTable, makeZip, sha1 } from './synthetic_rom.mjs';
+import { aifToSample, applySamples, gitBlobId, hasAll, offeredSamples } from '../src/music.js';
+import { BLOBS, makeAif, makeRom, makeTable, makeZip, sha1 } from './synthetic_rom.mjs';
 
 test('accepts an Emerald header of any language', () => {
     assert.deepEqual(checkEmeraldHeader(makeRom()), { ok: true, code: 'BPEE' });
@@ -321,4 +323,47 @@ test('the HD-2D build has three save slots and the 2D build one, each with its d
     ]);
     assert.deepEqual(saveSlots(fs(false)).map((s) => s.label), ['Save File']);
     assert.deepEqual(listSaves(fs(true)).map((s) => s.savedAt), [null, 1700000000000, null]);
+});
+
+test('converts an AIFF sample as aif2pcm does: header, loop and 8-bit PCM', () => {
+    const sample = aifToSample(makeAif({ frames: [1, 2, 3, 4, 5, 6, 7, 8], loop: { start: 2, end: 6 } }));
+    const view = new DataView(sample.buffer);
+    assert.equal(view.getUint32(0, true), 0x40000000);
+    assert.equal(view.getUint32(4, true), 13379 * 1024);
+    assert.equal(view.getUint32(8, true), 2);
+    assert.equal(view.getUint32(12, true), 5); // the loop's end, less one
+    assert.deepEqual([...sample.subarray(16)], [1, 2, 3, 4, 5, 6, 7, 8]);
+
+    const plain = aifToSample(makeAif({ bits: 16, rate: 42048, frames: [0x1234, -2, 0x7f00] }));
+    const plainView = new DataView(plain.buffer);
+    assert.equal(plainView.getUint32(0, true), 0);
+    assert.equal(plainView.getUint32(4, true), 42048 * 1024);
+    assert.equal(plainView.getUint32(12, true), 2);
+    assert.deepEqual([...plain.subarray(16)], [0x12, 0xff, 0x7f]); // the high byte of each
+    assert.throws(() => aifToSample(new Uint8Array(32)), /not an AIFF/);
+});
+
+test('points every instrument that plays a sample at the downloaded one', () => {
+    const heap = new Uint8Array(0x400);
+    let next = 0x300;
+    const engine = { HEAPU8: heap, _malloc: (size) => { const at = next; next += size; return at; } };
+    const samples = [
+        { name: 'a', blob: 'aa', size: 10, at: 0x40, pointers: [0x100, 0x10c] },
+        { name: 'b', blob: 'bb', size: 10, at: 0x80, pointers: [0x118] },
+    ];
+    const stored = new Map([['aa', new Uint8Array([9, 8, 7])]]);
+    assert.equal(applySamples(engine, samples, stored), 1);
+    const view = new DataView(heap.buffer);
+    assert.equal(view.getUint32(0x100, true), 0x300);
+    assert.equal(view.getUint32(0x10c, true), 0x300);
+    assert.equal(view.getUint32(0x118, true), 0); // not downloaded: keeps the ROM's
+    assert.deepEqual([...heap.subarray(0x300, 0x303)], [9, 8, 7]);
+    assert.equal(hasAll(samples, stored), false);
+    assert.equal(hasAll(samples, new Map([['aa', 1], ['bb', 1]])), true);
+    assert.deepEqual(offeredSamples({}), []);
+});
+
+test('checks a download by its git blob id, as the asset manifest lists it', async () => {
+    // git hash-object of the five bytes "hello" (no newline).
+    assert.equal(await gitBlobId(new TextEncoder().encode('hello')), 'b6fc4c620b67d95f953a5c1c1230aaab5db5a1b0');
 });
