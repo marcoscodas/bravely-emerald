@@ -878,6 +878,42 @@ void FollowerMon_CameraShift(s16 dx, s16 dy)
     }
 }
 
+/* Its colors, checked while no fade runs: when its palette slot was freed under it and another
+ * sprite's palette took the slot, or something wrote over it, the follower showed those colors
+ * (seen as a flat magenta follower until the map loaded again). It gets its own back; with no
+ * slot free it keeps what it has until the next check. */
+static void GuardPalette(struct ObjectEvent *follower)
+{
+    struct Sprite *sprite;
+    const u16 *colors;
+    u8 slot;
+
+    if (sFollower.file == NULL || follower->spriteId >= MAX_SPRITES)
+        return;
+    sprite = &gSprites[follower->spriteId];
+    colors = (const u16 *)(sFollower.file + FMN_HEADER) + (sFollower.shiny ? 16 : 0);
+    slot = IndexOfSpritePaletteTag(FOLLOWER_PAL_TAG);
+    /* Color 0 is transparent: only the other 15 have to match. */
+    if (slot != 0xFF && sprite->oam.paletteNum == slot
+     && memcmp(&gPlttBufferUnfaded[OBJ_PLTT_ID(slot) + 1], colors + 1, 15 * sizeof(u16)) == 0)
+        return;
+    if (slot == 0xFF)
+    {
+        struct SpritePalette pal = {colors, FOLLOWER_PAL_TAG};
+
+        slot = LoadSpritePalette(&pal);
+        if (slot == 0xFF)
+            return;
+    }
+    else
+    {
+        LoadPalette(colors, OBJ_PLTT_ID(slot), PLTT_SIZE_4BPP);
+    }
+    UpdateSpritePaletteWithWeather(slot);
+    sprite->oam.paletteNum = slot;
+    CtrLog_Write(CTR_LOG_GAME, "follower: palette restored in slot %u", slot);
+}
+
 void FollowerMon_Update(void)
 {
     struct ObjectEvent *player, *follower;
@@ -894,6 +930,8 @@ void FollowerMon_Update(void)
     }
     player = &gObjectEvents[gPlayerAvatar.objectEventId];
     follower = FindFollower();
+    if (follower != NULL && PalettesSettled())
+        GuardPalette(follower);
 
     /* Its ball closed on it: the new lead comes out where it stood. */
     if (sFollower.swapTimer > 0 && (follower == NULL || --sFollower.swapTimer == 0))
@@ -1565,12 +1603,23 @@ static u8 *PutMessage(u8 *p, const u8 *text)
     return Put8(p, SCR_WAITBUTTONPRESS);
 }
 
+/* Said when the follower texts (followers/text/<language>.bin) are missing, as in the web build,
+   which leaves them out: in the game's own language. */
+#if GAME_LANGUAGE == LANGUAGE_SPANISH
+static const u8 sFallbackMsg1[] = _("¡{STR_VAR_1} parece muy feliz!");
+static const u8 sFallbackMsg2[] = _("{STR_VAR_1} mira a su alrededor\ncon curiosidad.");
+static const u8 sFallbackMsg3[] = _("¡{STR_VAR_1} te ha dado un toquecito\nen los pies para jugar!");
+static const u8 sFallbackMsg4[] = _("{STR_VAR_1} te sigue con lealtad.");
+static const u8 sFallbackMsg5[] = _("¡{STR_VAR_1} rebosa energía!");
+static const u8 sFallbackMsg6[] = _("{STR_VAR_1} te mira con confianza.");
+#else
 static const u8 sFallbackMsg1[] = _("{STR_VAR_1} looks very happy!");
 static const u8 sFallbackMsg2[] = _("{STR_VAR_1} is curiously looking around.");
 static const u8 sFallbackMsg3[] = _("{STR_VAR_1} poked at your feet playfully!");
 static const u8 sFallbackMsg4[] = _("{STR_VAR_1} is following you loyally.");
 static const u8 sFallbackMsg5[] = _("{STR_VAR_1} is full of energy!");
 static const u8 sFallbackMsg6[] = _("{STR_VAR_1} gave you a trusting look.");
+#endif
 
 static const u8 *const sFallbackMsgs[] = {
     sFallbackMsg1, sFallbackMsg2, sFallbackMsg3,

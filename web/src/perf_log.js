@@ -22,6 +22,91 @@ export function setPerfLogEnabled(on, storage = globalThis.localStorage) {
     storage.setItem(ENABLED_KEY, on ? '1' : '0');
 }
 
+// What the page's WebGL calls cost, counted while the log records (watchGl).
+const gl = { draws: 0, textures: 0, textureKB: 0, shaders: 0, shaderMs: 0, bufferKB: 0, syncs: 0, syncMs: 0 };
+let glWatched = false;
+let glCounting = false; // only while the log records: otherwise the wrappers just pass through
+
+/**
+ * The bytes a texImage2D or texSubImage2D call uploads (4 a pixel). The sized forms have 9 or
+ * more arguments, with the width and height at 3 and 4 (texImage2D) or 4 and 5 (texSubImage2D);
+ * the shorter ones end with an image, canvas or video.
+ */
+export function textureBytes(name, args) {
+    if (args.length >= 9) {
+        return name === 'texSubImage2D' ? args[4] * args[5] * 4 : args[3] * args[4] * 4;
+    }
+    const source = args[args.length - 1];
+    return (source?.width ?? source?.videoWidth ?? 0) * (source?.height ?? source?.videoHeight ?? 0) * 4;
+}
+
+/**
+ * Counts the WebGL calls that can stall a frame: draws, texture uploads, shader compiles and links
+ * (and the status reads that wait for them), buffer uploads, and reads back from the GPU. Wraps the
+ * context prototypes once; the engine's context, already made, calls through them too.
+ */
+export function watchGl() {
+    if (glWatched) {
+        return;
+    }
+    glWatched = true;
+    const timed = (proto, name, add) => {
+        const original = proto[name];
+        if (typeof original !== 'function') {
+            return;
+        }
+        proto[name] = function (...args) {
+            if (!glCounting) {
+                return original.apply(this, args);
+            }
+            const start = performance.now();
+            const result = original.apply(this, args);
+            add(performance.now() - start, args);
+            return result;
+        };
+    };
+    for (const Context of [globalThis.WebGLRenderingContext, globalThis.WebGL2RenderingContext]) {
+        const proto = Context?.prototype;
+        if (!proto) {
+            continue;
+        }
+        for (const name of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced']) {
+            timed(proto, name, () => { gl.draws++; });
+        }
+        for (const name of ['texImage2D', 'texSubImage2D']) {
+            timed(proto, name, (_ms, args) => {
+                gl.textures++;
+                gl.textureKB += textureBytes(name, args) / 1024;
+            });
+        }
+        for (const name of ['compileShader', 'linkProgram', 'getShaderParameter', 'getProgramParameter']) {
+            timed(proto, name, (ms) => {
+                if (name === 'compileShader') gl.shaders++;
+                gl.shaderMs += ms;
+            });
+        }
+        for (const name of ['bufferData', 'bufferSubData']) {
+            timed(proto, name, (_ms, args) => {
+                const data = args[name === 'bufferData' ? 1 : 2];
+                gl.bufferKB += (typeof data === 'number' ? data : data?.byteLength ?? 0) / 1024;
+            });
+        }
+        for (const name of ['readPixels', 'finish', 'getError']) {
+            timed(proto, name, (ms) => {
+                gl.syncs++;
+                gl.syncMs += ms;
+            });
+        }
+    }
+}
+
+/** This second's WebGL counts, and a fresh start for the next. */
+function takeGl() {
+    const taken = { ...gl };
+    for (const key of Object.keys(gl)) gl[key] = 0;
+    return taken;
+}
+
 const fixed = (value, digits = 1) => (Number.isFinite(value) ? value.toFixed(digits) : '-');
 const per = (total, count) => (count > 0 ? total / count : NaN);
 
@@ -46,6 +131,11 @@ export function perfLine(second, before, now, page) {
         parts.push(`busy ${fixed((d('runMs') + d('drawMs')) / 10, 0)}%`);
         parts.push(`3D ${now.voxel ? 'on' : 'off'}${now.lock30 ? ' lock30' : ''} scene ${now.sceneW}x${now.sceneH}`);
         parts.push(`snd ${d('audioFrames')}/s`);
+    }
+    if (page.gl) {
+        const g = page.gl;
+        parts.push(`gl draws ${g.draws} tex ${g.textures}/${fixed(g.textureKB, 0)}KB shaders ${g.shaders}/${fixed(g.shaderMs, 0)}ms`
+            + ` buf ${fixed(g.bufferKB, 0)}KB sync ${g.syncs}/${fixed(g.syncMs, 0)}ms`);
     }
     parts.push(`long ${page.longTasks}/${fixed(page.longTaskMs, 0)}ms`);
     if (page.audio) {
@@ -125,6 +215,9 @@ export class PerfLog {
         navigator.getBattery?.().then((battery) => {
             this.battery = battery;
         }).catch(() => {});
+        watchGl();
+        takeGl();
+        glCounting = true;
         this.resetSecond();
         const frame = (time) => {
             if (!this.running) {
@@ -152,6 +245,7 @@ export class PerfLog {
     }
 
     stop() {
+        glCounting = false;
         clearInterval(this.timer);
         this.timer = 0;
         cancelAnimationFrame(this.raf);
@@ -192,6 +286,7 @@ export class PerfLog {
             slowRefreshes: gaps.filter((gap) => gap > usual * SLOW_GAP).length,
             longTasks: this.longTasks,
             longTaskMs: this.longTaskMs,
+            gl: takeGl(),
             audio: totals && {
                 underruns: totals.underruns - (this.audioBefore?.underruns ?? 0),
                 dropped: totals.dropped - (this.audioBefore?.dropped ?? 0),
@@ -236,7 +331,8 @@ export class PerfLog {
                 : 'audio: SDL (main thread)',
             'columns: screen = display refreshes a second, worst gap, slow refreshes | game = game frames a second,'
                 + ' pics = pictures drawn | run/logic/mix ms per game frame, draw ms per picture | busy = main thread'
-                + ' share in the game | long = long tasks | audio under/drop this second, buf = cushion range',
+                + ' share in the game | gl = WebGL draws, texture uploads, shader compiles, buffer uploads, GPU waits'
+                + ' | long = long tasks | audio under/drop this second, buf = cushion range',
             '',
         ];
         return [...header, ...this.lines].join('\n');

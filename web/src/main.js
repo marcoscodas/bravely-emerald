@@ -20,6 +20,7 @@ import { QuickMenu } from './quick_menu.js';
 import { FastMusic } from './fast_music.js';
 import { GameAudio } from './game_audio.js';
 import { bindPerfLog, PerfLog } from './perf_log.js';
+import { fetchFollowerTexts, followerLanguage, installFollowerTexts } from './follower_texts.js';
 import { loadRenderScale, saveRenderScale } from './render_scale.js';
 import {
     applySamples, clearSamples, downloadSamples, hasAll, musicChoice, offeredSamples, setMusicChoice,
@@ -228,6 +229,9 @@ async function startGame(pack, { tableId, engine: engineUrl, table }, notice = n
         return;
     }
 
+    // The following Pokémon's lines, downloaded while the engine loads (follower_texts.js).
+    const followerLang = followerLanguage(pack.romCode);
+    const followerTexts = fetchFollowerTexts(followerLang);
     const samples = offeredSamples(table);
     const stored = samples.length > 0 ? await storedSamples() : new Map();
     let samplesPending = stored.size > 0;
@@ -466,6 +470,11 @@ async function startGame(pack, { tableId, engine: engineUrl, table }, notice = n
         preRun: [(module) => {
             fillHoles(module.HEAPU8, pack.assets);
             engineModule = module;
+            // The game starts once its lines are in place (or did not come): it reads them once.
+            module.addRunDependency?.('follower-texts');
+            followerTexts.then((bytes) => {
+                if (bytes && module.FS) installFollowerTexts(module.FS, followerLang, bytes);
+            }).catch(() => {}).finally(() => module.removeRunDependency?.('follower-texts'));
         }],
         webStateService: (stack) => {
             // The downloaded instruments go in at the first frame: the game runs, so malloc is

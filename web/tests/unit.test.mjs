@@ -19,7 +19,8 @@ import {
     hotkeyAction, parseSlotFile, quickSaveEnabled, setQuickSaveEnabled, slotFile, StateBridge,
 } from '../src/quick_state.js';
 import { quickKeys } from '../src/settings.js';
-import { ENGINE_STATS, perfLine } from '../src/perf_log.js';
+import { fetchFollowerTexts, FOLLOWER_TEXT_SOURCE, followerLanguage, installFollowerTexts } from '../src/follower_texts.js';
+import { ENGINE_STATS, perfLine, textureBytes } from '../src/perf_log.js';
 import { AudioRing, FRAME_SAMPLES, MAX_FRAMES, TARGET_FRAMES } from '../src/audio_ring.js';
 import { barNotes, fastMusicPlays, midiToHz } from '../src/fast_music.js';
 import { aifToSample, applySamples, gitBlobId, hasAll, offeredSamples } from '../src/music.js';
@@ -529,4 +530,34 @@ test('game audio: paused, it plays silence, keeps its cushion and counts no unde
     ring.setPaused(false);
     ring.render(left, right);
     assert.equal(left[0], 0.5, 'plays on from the cushion it kept');
+});
+
+test('Performance Log: texture upload sizes, and the WebGL column', () => {
+    assert.equal(textureBytes('texImage2D', [0, 0, 0, 512, 256, 0, 0, 0, null]), 512 * 256 * 4);
+    assert.equal(textureBytes('texSubImage2D', [0, 0, 8, 8, 64, 32, 0, 0, null]), 64 * 32 * 4);
+    assert.equal(textureBytes('texImage2D', [0, 0, 0, 0, 0, { width: 10, height: 20 }]), 800);
+    const page = {
+        refreshes: 60, worstGapMs: 17, slowRefreshes: 0, longTasks: 0, longTaskMs: 0, audio: null, speed: 1, paused: '',
+        gl: { draws: 900, textures: 12, textureKB: 2048.4, shaders: 3, shaderMs: 141.6, bufferKB: 96, syncs: 2, syncMs: 1 },
+    };
+    assert.match(perfLine(1, null, null, page),
+        /\| gl draws 900 tex 12\/2048KB shaders 3\/142ms buf 96KB sync 2\/1ms \| long 0\/0ms/);
+});
+
+test('follower lines: the ROM picks the language, a download is kept only with its blob id', async () => {
+    assert.equal(followerLanguage('BPES'), 'es');
+    assert.equal(followerLanguage('BPEE'), 'en');
+    const bytes = new TextEncoder().encode('not the real file');
+    const urls = [];
+    const fetcher = async (url) => {
+        urls.push(url);
+        return { ok: true, arrayBuffer: async () => bytes.buffer };
+    };
+    assert.equal(await fetchFollowerTexts('es', fetcher), null, 'wrong bytes are refused');
+    assert.deepEqual(urls, [`${FOLLOWER_TEXT_SOURCE}es.bin`]);
+    assert.equal(await fetchFollowerTexts('de', fetcher), null, 'no language without a known file');
+    assert.equal(await fetchFollowerTexts('es', async () => { throw new Error('offline'); }), null);
+    const written = [];
+    installFollowerTexts({ mkdirTree: (dir) => written.push(dir), writeFile: (path) => written.push(path) }, 'es', bytes);
+    assert.deepEqual(written, ['/app0/followers/text', '/app0/followers/text/es.bin']);
 });

@@ -159,7 +159,8 @@ game pauses while the sheet is open or the tab is hidden.
   audio output and its latency, build and settings), to paste into a bug report from a phone. Each
   line has the display refresh rate and its worst gap, the game frames and pictures a second, the
   milliseconds of game logic, sound mixing and drawing (with the worst of each), the main thread's
-  busy share, the 3D scene's size, long tasks, audio underruns, dropped frames and cushion, speed,
+  busy share, the 3D scene's size, the WebGL work (draw calls, texture uploads, shader compiles
+  and their time, buffer uploads, waits on the GPU), long tasks, audio underruns, dropped frames and cushion, speed,
   pause, memory and battery (`src/perf_log.js`; the engine's totals come from `WebPerf_Read` in the
   HD-2D build). Nothing is sent anywhere.
 - **Saved games.** Lists the game's save files with their dates (three slots in the HD-2D build, one
