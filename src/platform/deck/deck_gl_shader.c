@@ -138,9 +138,23 @@ static GLuint CompileStage(GLenum type, const char *name, const char *src)
 #ifdef PLATFORM_WEB
     // GLSL ES has no "#version 120", and the GL emulation puts its declarations before the
     // source, where a #version line may not follow them: blank it out.
-    char *esSrc = strdup(src);
+    // A fragment shader of GLSL ES reads its textures at lowp unless told otherwise. Desktop GPUs
+    // compute in 32 bits anyway; phone GPUs (Mali) keep the low precision, so the scene depth came
+    // back with about 11 bits and the passes built on it (ambient occlusion) drew horizontal
+    // stripes across the ground. Ask for highp floats and samplers where the GPU has them.
+    static const char kFragHead[] =
+        "#ifdef GL_FRAGMENT_PRECISION_HIGH\n"
+        "precision highp float;\n"
+        "precision highp sampler2D;\n"
+        "#else\n"
+        "precision mediump float;\n"
+        "#endif\n";
+    const char *head = type == GL_FRAGMENT_SHADER ? kFragHead : "";
+    char *esSrc = (char *)malloc(strlen(head) + strlen(src) + 1);
     if (esSrc != NULL)
     {
+        strcpy(esSrc, head);
+        strcat(esSrc, src);
         char *v = strstr(esSrc, "#version");
         if (v != NULL)
             while (*v != '\0' && *v != '\n')
