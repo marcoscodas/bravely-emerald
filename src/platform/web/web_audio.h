@@ -20,13 +20,24 @@
 // True when the page plays the sound; then no SDL audio device is needed. Checked once.
 bool WebAudio_UsesPage(void);
 
+// Up to this speed the game's own sound plays, faster or slower with the game (the page's output
+// reads it at the game's speed); above it the page plays its Fast Forward music
+// (web/src/fast_music.js). SDL's fallback output plays the game's sound at 1x only.
+#define WEB_GAME_SOUND_MAX_SPEED 1.5
+
+// Whether the game's sound plays at this speed.
+bool WebAudio_PlaysAtSpeed(double speed);
+
+// Tells the output the game's speed, so it reads the sound that much faster or slower.
+void WebAudio_SetSpeed(double speed);
+
 // Queues one game frame of audio (stereo floats at 48 kHz), keeping the cushion.
 void WebAudio_Queue(SDL_AudioDeviceID device, const float *samples, uint32_t floatCount);
 
 // Drops the queued sound (fast forward, a reset).
 void WebAudio_Clear(SDL_AudioDeviceID device);
 
-// What to multiply the frame period by at 1x: a little above 1 when the cushion is too full, a
+// What to multiply the frame period by while the game's sound plays: a little above 1 when the cushion is too full, a
 // little below when it runs low.
 double WebAudio_PaceScale(SDL_AudioDeviceID device);
 

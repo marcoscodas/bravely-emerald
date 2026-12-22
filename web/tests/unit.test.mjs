@@ -21,7 +21,7 @@ import {
 import { quickKeys } from '../src/settings.js';
 import { ENGINE_STATS, perfLine } from '../src/perf_log.js';
 import { AudioRing, FRAME_SAMPLES, MAX_FRAMES, TARGET_FRAMES } from '../src/audio_ring.js';
-import { barNotes, midiToHz } from '../src/fast_music.js';
+import { barNotes, fastMusicPlays, midiToHz } from '../src/fast_music.js';
 import { aifToSample, applySamples, gitBlobId, hasAll, offeredSamples } from '../src/music.js';
 import { BLOBS, makeAif, makeRom, makeTable, makeZip, sha1 } from './synthetic_rom.mjs';
 
@@ -487,4 +487,46 @@ test('Performance Log: a line works out rates and averages from two readings a s
         + ' | 3D on scene 546x310 | snd 60/s | long 1/68ms | audio under +1 drop +0 buf 50-100ms | x1'
         + ' | js 40MB | wasm 512MB | batt 80%');
     assert.match(perfLine(1, null, null, { ...page, audio: null, paused: 'sheet' }), /audio sdl \| x1 paused\(sheet\)/);
+});
+
+test('game audio: at 1.5x it reads the frames 1.5 times as fast, and back at 1x at their own pace', () => {
+    const ring = new AudioRing();
+    for (let i = 0; i < MAX_FRAMES; i++) {
+        ring.push(audioFrame(0.25));
+    }
+    const left = new Float32Array(FRAME_SAMPLES);
+    const right = new Float32Array(FRAME_SAMPLES);
+    ring.setSpeed(1.5);
+    const before = ring.fill;
+    ring.render(left, right);
+    assert.equal(before - ring.fill, FRAME_SAMPLES * 1.5);
+    ring.setSpeed(1);
+    ring.render(left, right);
+    assert.equal(before - ring.fill, FRAME_SAMPLES * 2.5);
+    assert.equal(ring.underruns, 0);
+});
+
+test('Fast Forward music: only above 1.5x, where the game sound stops', () => {
+    assert.deepEqual([0.5, 1, 1.5, 2, 3, 8].map(fastMusicPlays), [false, false, false, true, true, true]);
+});
+
+test('game audio: paused, it plays silence, keeps its cushion and counts no underrun', () => {
+    const ring = new AudioRing();
+    for (let i = 0; i < TARGET_FRAMES; i++) {
+        ring.push(audioFrame(0.5));
+    }
+    const left = new Float32Array(FRAME_SAMPLES);
+    const right = new Float32Array(FRAME_SAMPLES);
+    ring.render(left, right);
+    ring.setPaused(true);
+    const kept = ring.fill;
+    for (let i = 0; i < 2 * TARGET_FRAMES; i++) {
+        ring.render(left, right);
+    }
+    assert.equal(left[0], 0);
+    assert.equal(ring.fill, kept);
+    assert.equal(ring.underruns, 0);
+    ring.setPaused(false);
+    ring.render(left, right);
+    assert.equal(left[0], 0.5, 'plays on from the cushion it kept');
 });

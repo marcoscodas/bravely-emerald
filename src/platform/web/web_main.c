@@ -162,8 +162,8 @@ bool8 Platform_IsVoxelOverworldActive(void)
 
 void Platform_QueueAudio(float *audioBuffer, u32 bufferSizeBytes)
 {
-    if ((sAudioDevice == 0 && !WebAudio_UsesPage()) || audioBuffer == NULL || bufferSizeBytes == 0 || sSpeed != 1.0)
-        return; // sped up or slowed down, the music would only stutter
+    if ((sAudioDevice == 0 && !WebAudio_UsesPage()) || audioBuffer == NULL || bufferSizeBytes == 0 || !WebAudio_PlaysAtSpeed(sSpeed))
+        return; // too fast for the game's sound: the page plays its Fast Forward music
     static float sOut[WEB_MAX_AUDIO_FLOATS];
     static float sPrevIn[2], sPrevOut[2];
     uint32_t floatCount = bufferSizeBytes / sizeof(float);
@@ -222,7 +222,7 @@ EMSCRIPTEN_KEEPALIVE void WebPlatform_SetPaused(int32_t paused)
 
 /**
  * @brief Sets how fast the game runs: 1 is the GBA's 60 frames a second, 2 twice that.
- * @param speed multiplier, clamped to 0.25..16. The game sound plays only at 1x.
+ * @param speed multiplier, clamped to 0.25..16. The game sound plays up to WEB_GAME_SOUND_MAX_SPEED.
  */
 EMSCRIPTEN_KEEPALIVE void WebPlatform_SetSpeed(double speed)
 {
@@ -232,8 +232,9 @@ EMSCRIPTEN_KEEPALIVE void WebPlatform_SetSpeed(double speed)
         speed = WEB_MAX_SPEED;
     sSpeed = speed;
     sNextFrameMs = 0;
-    if (speed != 1.0)
+    if (!WebAudio_PlaysAtSpeed(speed))
         WebAudio_Clear(sAudioDevice);
+    WebAudio_SetSpeed(speed);
 }
 
 static void DrainEvents(void)
@@ -281,7 +282,7 @@ static void WaitForNextFrame(void)
     if (sNextFrameMs == 0 || now - sNextFrameMs > WEB_MAX_LATE_MS)
         sNextFrameMs = now; // first frame, or the tab was in the background: don't race to catch up
     // At 1x the clock leans with the audio queue (web_audio.h), so the browser never runs it dry.
-    sNextFrameMs += WEB_FRAME_MS / sSpeed * (sSpeed == 1.0 ? WebAudio_PaceScale(sAudioDevice) : 1.0);
+    sNextFrameMs += WEB_FRAME_MS / sSpeed * (WebAudio_PlaysAtSpeed(sSpeed) ? WebAudio_PaceScale(sAudioDevice) : 1.0);
     const double delay = sNextFrameMs - now;
     if (delay > 0 || now - sLastYieldMs >= WEB_MAX_BURST_MS)
     {

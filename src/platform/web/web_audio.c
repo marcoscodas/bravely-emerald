@@ -30,12 +30,33 @@ EM_JS(void, web_audio_page_clear, (void), {
     Module.gameAudio.clear();
 });
 
+EM_JS(void, web_audio_page_speed, (double speed), {
+    Module.gameAudio.setSpeed?.(speed);
+});
+
 bool WebAudio_UsesPage(void)
 {
     static int sUsesPage = -1;
     if (sUsesPage < 0)
         sUsesPage = web_audio_has_page();
     return sUsesPage != 0;
+}
+
+bool WebAudio_PlaysAtSpeed(double speed)
+{
+    if (WebAudio_UsesPage())
+        return speed <= WEB_GAME_SOUND_MAX_SPEED;
+    return speed == 1.0;
+}
+
+void WebAudio_SetSpeed(double speed)
+{
+    static double sLastSpeed = 1.0;
+    if (speed == sLastSpeed)
+        return;
+    sLastSpeed = speed;
+    if (WebAudio_UsesPage())
+        web_audio_page_speed(speed);
 }
 
 void WebAudio_Queue(SDL_AudioDeviceID device, const float *samples, uint32_t floatCount)

@@ -1,8 +1,10 @@
-// Music for Fast Forward. The game's own sound stops while it runs faster than 1x (its music is
-// tied to its frames), so instead of silence the page plays a calm underwater-style piece:
+// Music for Fast Forward. The game's own sound stops while it runs faster than 1.5x (its music is
+// tied to its frames; up to 1.5x it plays sped up), so instead of silence the page plays a calm underwater-style piece:
 // soft pads, a bell arpeggio, a slow lead, echo and reverb. The piece is original, written for the
 // web build, and synthesized with Web Audio (no audio files).
 // Runs on the page's main thread. Original code for the web build (MIT).
+
+import { GAME_SOUND_MAX_SPEED } from './audio_ring.js';
 
 const BPM = 72;
 const BEAT_S = 60 / BPM;
@@ -78,6 +80,11 @@ function impulse(context, seconds) {
     return buffer;
 }
 
+/** Whether the Fast Forward music plays at this game speed: only where the game's sound stops. */
+export function fastMusicPlays(speed) {
+    return speed > GAME_SOUND_MAX_SPEED;
+}
+
 export class FastMusic {
     /** @param {() => AudioContext} [makeContext] */
     constructor(makeContext = () => new AudioContext()) {
@@ -120,7 +127,7 @@ export class FastMusic {
         this.bus.connect(reverb).connect(wet).connect(this.master);
     }
 
-    /** Starts (or keeps) the music; call when the game goes faster than 1x. */
+    /** Starts (or keeps) the music; call when the game goes faster than 1.5x. */
     start() {
         if (this.playing) return;
         this.playing = true;
@@ -157,9 +164,9 @@ export class FastMusic {
         }, (FADE_OUT_S + 0.1) * 1000);
     }
 
-    /** Follows the game's speed: music above 1x, none at 1x or below. */
+    /** Follows the game's speed: music above 1.5x, none at 1.5x or below. */
     follow(speed) {
-        if (speed > 1) this.start(); else this.stop();
+        if (fastMusicPlays(speed)) this.start(); else this.stop();
     }
 
     schedule() {

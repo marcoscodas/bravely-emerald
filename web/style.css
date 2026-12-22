@@ -277,16 +277,16 @@ progress::-moz-progress-bar { background: var(--accent); }
     fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round;
 }
 .touch-control--dpad {
-    width: calc(148px * var(--touch-scale));
-    height: calc(148px * var(--touch-scale));
+    width: calc(168px * var(--touch-scale));
+    height: calc(168px * var(--touch-scale));
     border-radius: 50%;
     background: rgba(255, 255, 255, 0.08);
 }
 .dpad-arm { position: absolute; width: 0; height: 0; border-style: solid; border-color: transparent; }
-.dpad-arm--up { top: 14%; border-width: 0 11px 16px; border-bottom-color: currentColor; }
-.dpad-arm--down { bottom: 14%; border-width: 16px 11px 0; border-top-color: currentColor; }
-.dpad-arm--left { left: 14%; border-width: 11px 16px 11px 0; border-right-color: currentColor; }
-.dpad-arm--right { right: 14%; border-width: 11px 0 11px 16px; border-left-color: currentColor; }
+.dpad-arm--up { top: 14%; border-width: 0 12.5px 18px; border-bottom-color: currentColor; }
+.dpad-arm--down { bottom: 14%; border-width: 18px 12.5px 0; border-top-color: currentColor; }
+.dpad-arm--left { left: 14%; border-width: 12.5px 18px 12.5px 0; border-right-color: currentColor; }
+.dpad-arm--right { right: 14%; border-width: 12.5px 0 12.5px 18px; border-left-color: currentColor; }
 
 /* Edit Layout: the controls get a dashed outline and follow the finger (as in gbajs3). */
 .touch--editing .touch-control { border: 2px dashed var(--accent); cursor: grab; }

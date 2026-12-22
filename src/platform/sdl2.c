@@ -813,6 +813,7 @@ int main(int argc, char **argv)
             // The page owns speed (Settings and its Fast Forward binding)
             timeScale = WebPlatform_GetSpeed();
             sFastForward = timeScale > 1.0;
+            WebAudio_SetSpeed(timeScale);
             paused = WebPlatform_IsPaused();
 #endif
         }
@@ -839,7 +840,7 @@ int main(int argc, char **argv)
             double dt = ((voxelActive && is30FpsLocked) ? (2.0 * fixedTimestep) : fixedTimestep) / timeScale;
 #ifdef PLATFORM_WEB
             // The frame clock leans with the audio queue, so the browser never runs it dry.
-            if (timeScale == 1.0)
+            if (WebAudio_PlaysAtSpeed(timeScale))
                 dt *= WebAudio_PaceScale(sdlAudioDevice);
 #endif
 
@@ -1214,9 +1215,9 @@ void Platform_QueueAudio(float *audioBuffer, u32 bufferSizeBytes)
     if (audioOpen && audioBuffer != NULL && bufferSizeBytes > 0)
     {
 #ifdef PLATFORM_WEB
-        // Above 1x the page plays its own Fast Forward music (web/src/fast_music.js); the game's
-        // stays out whatever speed the device actually reaches.
-        if (sFastForward || speedUp)
+        // Above WEB_GAME_SOUND_MAX_SPEED the page plays its own Fast Forward music
+        // (web/src/fast_music.js); the game's stays out whatever speed the device actually reaches.
+        if (speedUp || !WebAudio_PlaysAtSpeed(timeScale))
         {
             WebAudio_Clear(sdlAudioDevice);
             return;

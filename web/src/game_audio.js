@@ -21,10 +21,12 @@ export class GameAudio {
 
     /** Starts the output. Throws when the browser has no AudioWorklet. */
     async open() {
+        // Interactive: a phone's 'balanced' output buffers about 400 ms, so a sound came that long
+        // after what made it. The worklet's work per block is small, and the ring keeps the cushion.
         try {
-            this.context = new AudioContext({ latencyHint: 'balanced', sampleRate: SOURCE_RATE });
+            this.context = new AudioContext({ latencyHint: 'interactive', sampleRate: SOURCE_RATE });
         } catch {
-            this.context = new AudioContext({ latencyHint: 'balanced' });
+            this.context = new AudioContext({ latencyHint: 'interactive' });
         }
         await this.context.audioWorklet.addModule(new URL('./game_audio_worklet.js', import.meta.url));
         this.node = new AudioWorkletNode(this.context, 'game-audio', {
@@ -72,6 +74,16 @@ export class GameAudio {
         this.minFill = Infinity;
         this.maxFill = 0;
         return range;
+    }
+
+    /** The game's speed: the sound plays that much faster or slower (web_audio.c calls it). */
+    setSpeed(speed) {
+        this.node?.port.postMessage({ speed });
+    }
+
+    /** While the game is paused: silence, with the cushion kept for when it goes on. */
+    setPaused(paused) {
+        this.node?.port.postMessage({ paused });
     }
 
     clear() {

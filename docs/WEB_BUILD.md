@@ -121,8 +121,9 @@ the saved games and Quick Save; Cancel drops the changes and Done keeps them in 
 game pauses while the sheet is open or the tab is hidden.
 
 - **Speed.** Game Speed (0.5x to 3x) applies all the time; Fast Forward runs the game at its own
-  speed (1.5x to 8x, 3x by default) while its key or button is held. The game's own sound stops at
-  any speed but 1x (its music follows its frames); instead the page plays a short original piece,
+  speed (1.5x to 8x, 3x by default) while its key or button is held. Up to 1.5x the game's own
+  sound plays at the game's speed, faster and higher at 1.5x, slower and lower at 0.5x (its music
+  follows its frames). Above 1.5x it stops, and the page plays a short original piece instead,
   synthesized with Web Audio in `web/src/fast_music.js`, that fades in and out with the speed. The engine runs frames back to back when they are due and shows the latest one per display
   refresh (`WebPlatform_SetSpeed`); a phone four times slower than a laptop still reaches about 9x.
 - **Keyboard and controller.** Maps the ten GBA buttons and Fast Forward. A key already in use swaps

@@ -15,6 +15,10 @@ class GameAudioProcessor extends AudioWorkletProcessor {
                 this.ring.push(event.data);
             } else if (event.data === 'clear') {
                 this.ring.clear();
+            } else if (typeof event.data?.speed === 'number') {
+                this.ring.setSpeed(event.data.speed);
+            } else if (typeof event.data?.paused === 'boolean') {
+                this.ring.setPaused(event.data.paused);
             }
         };
     }

@@ -235,15 +235,18 @@ async function startGame(pack, { tableId, engine: engineUrl, table }, notice = n
 
     let engine = null;
     const paused = new Set();
+    // The game's sound output (game_audio.js), once the game starts.
+    let gameAudio;
     const setPaused = (reason, on) => {
         if (on) paused.add(reason); else paused.delete(reason);
         engine?._WebPlatform_SetPaused(paused.size > 0 ? 1 : 0);
+        gameAudio?.setPaused(paused.size > 0);
         applySpeed();
     };
     let speeds = loadSpeeds();
     let renderScale = loadRenderScale();
     let fastHeld = false;
-    // Above 1x the game's own sound stops; the page plays its Fast Forward music instead.
+    // Above 1.5x the game's own sound stops; the page plays its Fast Forward music instead.
     const fastMusic = new FastMusic();
     const applySpeed = () => {
         const speed = currentSpeed(speeds, fastHeld);
@@ -440,13 +443,14 @@ async function startGame(pack, { tableId, engine: engineUrl, table }, notice = n
     input.start();
     ui.canvas.focus();
     // The game's sound plays from an AudioWorklet; without one the engine uses SDL's output.
-    let gameAudio = new GameAudio();
+    gameAudio = new GameAudio();
     try {
         await gameAudio.open();
         for (const type of ['pointerdown', 'keydown']) {
             addEventListener(type, () => gameAudio.resume(), { capture: true });
         }
         gameAudio.resume();
+        gameAudio.setPaused(paused.size > 0);
     } catch {
         gameAudio.context?.close().catch(() => {});
         gameAudio = undefined;

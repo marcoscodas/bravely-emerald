@@ -10,6 +10,9 @@ export const FRAME_SAMPLES = SOURCE_RATE / 60;
 // holds: a frame pushed beyond that is dropped rather than adding delay.
 export const TARGET_FRAMES = 5;
 export const MAX_FRAMES = 12;
+// Up to this speed the game's sound plays, faster or slower with the game; above it the page's
+// Fast Forward music does (WEB_GAME_SOUND_MAX_SPEED in src/platform/web/web_audio.h).
+export const GAME_SOUND_MAX_SPEED = 1.5;
 const CAPACITY_FRAMES = 32;
 
 export class AudioRing {
@@ -19,10 +22,12 @@ export class AudioRing {
     constructor(outRate = SOURCE_RATE) {
         this.capacity = CAPACITY_FRAMES * FRAME_SAMPLES;
         this.data = new Float32Array(this.capacity * 2);
+        this.outRate = outRate;
         this.step = SOURCE_RATE / outRate;
         this.written = 0; // samples (per channel) ever written
         this.position = 0; // read position on the same count, fractional when resampling
         this.priming = true;
+        this.paused = false;
         this.received = 0; // floats ever pushed, dropped ones included
         this.underruns = 0;
         this.dropped = 0; // frames pushed while the ring was full
@@ -54,6 +59,24 @@ export class AudioRing {
         return true;
     }
 
+    /**
+     * Reads the sound at the game's speed: at 1.5x the game makes 1.5 times the frames a second,
+     * so they play that much faster (and higher), as a sped-up record does.
+     * @param {number} speed
+     */
+    setSpeed(speed) {
+        this.step = (SOURCE_RATE / this.outRate) * speed;
+    }
+
+    /**
+     * While the game is paused nothing new comes: play silence and keep the cushion, instead of
+     * running dry (an underrun) and starting over after a gap.
+     * @param {boolean} paused
+     */
+    setPaused(paused) {
+        this.paused = paused;
+    }
+
     /** Drops what is waiting (fast forward, a reset): the next sound starts after a new cushion. */
     clear() {
         this.position = this.written;
@@ -67,6 +90,11 @@ export class AudioRing {
      */
     render(left, right) {
         let i = 0;
+        if (this.paused) {
+            left.fill(0);
+            right.fill(0);
+            return;
+        }
         if (this.priming && this.fill >= TARGET_FRAMES * FRAME_SAMPLES) {
             this.priming = false;
         }
