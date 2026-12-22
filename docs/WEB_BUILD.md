@@ -128,6 +128,8 @@ game pauses while the sheet is open or the tab is hidden.
   follows its frames). Above 1.5x it stops, and the page plays a short original piece instead,
   synthesized with Web Audio in `web/src/fast_music.js`, that fades in and out with the speed. The engine runs frames back to back when they are due and shows the latest one per display
   refresh (`WebPlatform_SetSpeed`); a phone four times slower than a laptop still reaches about 9x.
+- **Toolbar.** It fades after 2.5 seconds. A mouse brings it back as it moves; on a touch screen the
+  on-screen controls never do, and a double tap on the game does.
 - **Play/Pause.** The toolbar's middle button pauses and resumes. Five quick taps (under 450 ms
   apart) latch Fast Forward until the next tap, which goes back to normal speed
   (`web/src/play_button.js`).

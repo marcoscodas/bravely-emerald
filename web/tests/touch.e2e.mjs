@@ -222,3 +222,31 @@ test('a switch hides the Fast Forward button, and the choice stays after a reloa
     await page.locator('#settings-done').click();
     await expect(fast).toBeVisible();
 });
+
+test('the toolbar fades while only the controls are touched, and a double tap on the game shows it', async ({ page }) => {
+    const toolbar = page.locator('#toolbar');
+    const touch = await fingers(page);
+    const [ax, ay] = await centre(page, 'A');
+    // Taps on A for longer than the toolbar's idle time: it still fades.
+    for (let i = 0; i < 8; i++) {
+        await touch.start([[1, ax, ay]]);
+        await touch.end();
+        await page.waitForTimeout(400);
+    }
+    // Right after the last tap on A: had the taps counted, the toolbar would still show.
+    await expect(toolbar).toHaveClass(/idle/, { timeout: 300 });
+    // One tap on the game is for the game; it does not bring the toolbar back.
+    const canvas = await page.locator('#canvas').boundingBox();
+    const [gx, gy] = [canvas.x + canvas.width / 2, canvas.y + canvas.height / 2];
+    await touch.start([[2, gx, gy]]);
+    await touch.end();
+    await page.waitForTimeout(500);
+    await expect(toolbar).toHaveClass(/idle/);
+    // A double tap on the game shows it.
+    await touch.start([[3, gx, gy]]);
+    await touch.end();
+    await page.waitForTimeout(120);
+    await touch.start([[4, gx, gy]]);
+    await touch.end();
+    await expect(toolbar).not.toHaveClass(/idle/);
+});

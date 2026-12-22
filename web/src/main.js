@@ -38,6 +38,8 @@ const BUILDS = [
     { table: 'offsets/emerald-es.json', engine: '../engine-es/pokeemerald.mjs' },
 ];
 const TOOLBAR_IDLE_MS = 2500;
+/** Two taps on the game this close (ms) show the toolbar on a touch screen. */
+const DOUBLE_TAP_MS = 350;
 const TOAST_MS = 2000;
 const MEMORY_PREFIX = 'mem:';
 
@@ -459,8 +461,27 @@ async function startGame(pack, { tableId, engine: engineUrl, table }, notice = n
             if (!ui.toolbar.matches(':hover, :focus-within')) ui.toolbar.classList.add('idle');
         }, TOOLBAR_IDLE_MS);
     };
-    ui.play.addEventListener('pointermove', wake);
-    ui.play.addEventListener('pointerdown', wake);
+    // A mouse shows the toolbar as it moves. On a touch screen the on-screen controls never do, so
+    // the toolbar fades while the player only uses them; a double tap away from them shows it.
+    let lastTap = -Infinity;
+    ui.play.addEventListener('pointermove', (event) => {
+        if (event.pointerType === 'mouse') wake();
+    });
+    ui.play.addEventListener('pointerdown', (event) => {
+        if (event.pointerType === 'mouse' || event.target.closest?.('#toolbar')) {
+            wake();
+            return;
+        }
+        if (event.target.closest?.('[data-control]')) {
+            return;
+        }
+        if (event.timeStamp - lastTap <= DOUBLE_TAP_MS) {
+            wake();
+            lastTap = -Infinity;
+        } else {
+            lastTap = event.timeStamp;
+        }
+    });
     ui.play.addEventListener('pointerdown', () => screenAwake.poke());
     ui.toolbar.addEventListener('focusin', wake);
 
