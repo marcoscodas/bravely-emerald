@@ -1238,7 +1238,16 @@ void VitaUiParty_Render(uint16_t *dst, const size_t pitch, const uint8_t blinkPh
                 char lvStr[20];
                 snprintf(lvStr, sizeof(lvStr), VITA_L10N("LV.%u", "NV.%u"), (uint32_t)GetMonData(mon, MON_DATA_LEVEL));
                 VitaUiArt_DrawStrAscii(dst, pitch, clip, VITA_FONT_SMALL_NARROW, lvStr, cx + 8, cy + 67, UI_INK_MUTED, VITA_UI_NO_SHADOW);
+#ifdef PLATFORM_WEB
+                // The HP numbers are right-aligned to cx + 94 on this row and ran under the badge: the
+                // badge goes to the right end of the name row (above it if a long name reaches there).
+                {
+                    const int32_t nameEnd = cx + 8 + VitaUiArt_StrWidthGba(VITA_FONT_SMALL, nickGba);
+                    DrawStatusBadge(dst, pitch, mon, cx + 74, nameEnd + 3 > cx + 74 ? cy + 44 : cy + 55);
+                }
+#else
                 DrawStatusBadge(dst, pitch, mon, cx + 74, cy + 67);
+#endif
                 VitaUi_DrawHpBar(dst, pitch, cx + 8, cy + 80, 86, 5, hp, maxHp);
 #ifdef PLATFORM_WEB
                 // Teaching a TM/HM: the compatibility tag takes the HP numbers' place (they were drawn on top of each other).
