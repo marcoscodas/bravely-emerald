@@ -530,6 +530,15 @@ void AddSpritesToOamBuffer(void)
             if (start != 0xFFFF && hudCount < 16)
                 hudStarts[hudCount++] = start;
         }
+#ifdef PLATFORM_WEB
+        // The mon icon on the GBA level-up banner (battle_script_commands.c TAG_LVLUP_BANNER_MON_ICON):
+        // the banner is hidden with the HUD, its icon goes with it
+        {
+            const u16 start = GetSpriteTileStartByTag(55130);
+            if (start != 0xFFFF && hudCount < 16)
+                hudStarts[hudCount++] = start;
+        }
+#endif
     }
 
     memset(gScreenOam, 0, sizeof(gScreenOam));

@@ -75,6 +75,9 @@ static bool8 SlideOutLevelUpBanner(void);
 // New UI battle HUD (defined with HandleBattleWindow)
 extern bool8 gUiBattleYesNo;
 extern u8 gUiLevelUpPage;
+#ifdef PLATFORM_WEB
+extern u8 gUiLevelUpBanner;
+#endif
 static void DrawLevelUpWindow1(void);
 static void DrawLevelUpWindow2(void);
 static void PutMonIconOnLvlUpBanner(void);
@@ -6073,6 +6076,9 @@ static void Cmd_drawlvlupbox(void)
 
             SetBgAttribute(2, BG_ATTR_PRIORITY, 2);
             ShowBg(2);
+#ifdef PLATFORM_WEB
+            gUiLevelUpBanner = 0;
+#endif
 
             gBattleScripting.drawlvlupboxState = 10;
         }
@@ -6108,6 +6114,9 @@ static void DrawLevelUpWindow2(void)
 
 static void InitLevelUpBanner(void)
 {
+#ifdef PLATFORM_WEB
+    gUiLevelUpBanner = 1;
+#endif
     gBattle_BG2_Y = 0;
     gBattle_BG2_X = LEVEL_UP_BANNER_START;
 
@@ -10168,6 +10177,17 @@ static void Cmd_trysetcaughtmondexflags(void)
     }
 }
 
+#ifdef PLATFORM_WEB
+// TRUE while the caught Pokemon's dex page is up (displaydexinfo waiting on its task). The page
+// draws on the battle's BG layers, so the 3D battle stage stands aside (VoxelWorld_IsBattleMapAvailable).
+bool8 BattleScript_IsShowingDexPage(void)
+{
+    return gBattlescriptCurrInstr != NULL
+        && gBattleScriptingCommandsTable[*gBattlescriptCurrInstr] == Cmd_displaydexinfo
+        && gBattleCommunication[0] == 2;
+}
+
+#endif
 static void Cmd_displaydexinfo(void)
 {
     u16 species = GetMonData(&gEnemyParty[0], MON_DATA_SPECIES, NULL);
@@ -10223,6 +10243,11 @@ static void Cmd_displaydexinfo(void)
 // and the level-up box page (1 gains, 2 new values, 0 none)
 bool8 gUiBattleYesNo;
 u8 gUiLevelUpPage;
+#ifdef PLATFORM_WEB
+// The GBA level-up banner (BG2 strip + mon icon) is on screen: the new UI HUD draws its own box
+// and hides it, else it stays as a stray bar on the right edge.
+u8 gUiLevelUpBanner;
+#endif
 
 void HandleBattleWindow(u8 xStart, u8 yStart, u8 xEnd, u8 yEnd, u8 flags)
 {
