@@ -274,6 +274,9 @@ bool VoxelWorld_IsMapAvailable(void)
 bool VoxelWorld_IsBattleMapAvailable(void)
 {
     extern void BattleMainCB2(void);
+#ifdef PLATFORM_WEB
+    extern bool8 BattleScript_IsShowingDexPage(void);
+#endif
     /* A battle leaves the map it was started from loaded, live grid and all:
      * the field picks up where it stopped when the battle is over. Only
      * render the 3D battle scene while on BattleMainCB2 (switching to
@@ -282,7 +285,11 @@ bool VoxelWorld_IsBattleMapAvailable(void)
         && gMain.callback2 == BattleMainCB2
         && gMapHeader.mapLayout != NULL
         && gSaveBlock1Ptr != NULL
-        && gBackupMapLayout.map != NULL;
+        && gBackupMapLayout.map != NULL
+#ifdef PLATFORM_WEB
+        && !BattleScript_IsShowingDexPage()   // the caught Pokemon's dex page draws on the battle layers
+#endif
+        ;
 }
 
 /* ── Instances ──────────────────────────────────────────────────────────── */
