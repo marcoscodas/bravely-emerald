@@ -6109,6 +6109,40 @@ static void Pass_DeckPost(const VoxelFrame *const f)
         const float fx = sCamera.targetX - sCamera.x, fy = sCamera.targetY - sCamera.y, fz = sCamera.targetZ - sCamera.z;
         in.focusDist = sqrtf(fx * fx + fy * fy + fz * fz); // the target sits on the view axis: its view depth
     }
+#ifdef PLATFORM_WEB
+    {
+        // The world's up in view space (rooms: contact shadows on the floor only): the camera's right, up and back axes'
+        // y components. The camera never rolls: right is level.
+        float fx = sCamera.targetX - sCamera.x, fy = sCamera.targetY - sCamera.y, fz = sCamera.targetZ - sCamera.z;
+        const float fl = sqrtf(fx * fx + fy * fy + fz * fz);
+
+        if (fl > 1.0e-6f)
+        {
+            fx /= fl;
+            fy /= fl;
+            fz /= fl;
+        }
+        {
+            // right = forward x worldUp = (-fz, 0, fx) normalised; up = right x forward
+            const float rl = sqrtf(fx * fx + fz * fz);
+            const float rx = rl > 1.0e-6f ? -fz / rl : 1.0f, rz = rl > 1.0e-6f ? fx / rl : 0.0f;
+            const float uy = rz * fx - rx * fz;   // (right x forward).y
+
+            in.viewUp[0] = 0.0f;                  // right.y: level
+            in.viewUp[1] = uy;
+            in.viewUp[2] = -fy;                   // back axis = -forward
+        }
+        // Indoors the day/night light is held at noon (VitaGame_IsOutdoor); the clock still runs: read it, for the
+        // sun on the floor by day and the lamplight at night.
+        {
+            unsigned secs = 0, rate = 0;
+
+            in.roomDaylight = 1.0f;
+            if (VitaExtras_GetFast(FAST_EXTRA_DAY_NIGHT) == 1 && VitaDayNight_Time(&secs, &rate))
+                in.roomDaylight = VitaDayNight_At(secs * 1000u).daylight;
+        }
+    }
+#endif
     in.dofTopRows = VOXEL_DOF_TOP_ROWS;
     in.dofBottomRows = VOXEL_DOF_BOTTOM_ROWS;
     in.dofTopAlpha = VOXEL_DOF_TOP_ALPHA;
