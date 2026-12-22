@@ -236,6 +236,62 @@ static GLuint sNativeUiTexture = 0;
 static bool sNativeUiTextureAllocated = false;
 static int32_t sCachedUiFilter = -1;
 
+#if defined(PLATFORM_WEB) && defined(PLATFORM_DECK)
+#include "deck/deck_gl_shader.h"
+// SHARP (filter 2) on the web: the menu canvas is first enlarged by a whole number with hard
+// pixels into a target, and that is drawn to the screen bilinear. Edges stay crisp and pixels
+// even, where plain BILINEAR blurs them and NEAREST makes them uneven at a ratio such as 1.7.
+static DeckGlTarget sSharpUi;
+
+static GLuint SharpUiTexture(GLuint src, int32_t srcW, int32_t srcH, float quadShare)
+{
+    int drawW = 0, drawH = 0;
+    SDL_GL_GetDrawableSize(DeckVideo_GetWindow(), &drawW, &drawH);
+    int32_t k = (int32_t)((float)drawW * quadShare / (float)srcW + 0.999f);
+    if (k < 2) k = 2;
+    if (k > 4) k = 4;
+    if (sSharpUi.fbo == 0 || sSharpUi.w != srcW * k)
+    {
+        if (sSharpUi.fbo != 0)
+            DeckGl_DeleteTarget(&sSharpUi);
+        if (!DeckGl_CreateTarget(&sSharpUi, srcW * k, srcH * k, DECK_GL_DEPTH_NONE, GL_LINEAR))
+        {
+            DeckGl_DeleteTarget(&sSharpUi);
+            return src;
+        }
+    }
+    GLint prevFbo = 0, prevViewport[4];
+    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &prevFbo);
+    glGetIntegerv(GL_VIEWPORT, prevViewport);
+    glBindFramebuffer(GL_FRAMEBUFFER, sSharpUi.fbo);
+    glViewport(0, 0, sSharpUi.w, sSharpUi.h);
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_BLEND);
+    glEnable(GL_TEXTURE_2D);
+    glBindTexture(GL_TEXTURE_2D, src);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glMatrixMode(GL_PROJECTION);
+    glLoadIdentity();
+    glOrtho(0.0, 1.0, 0.0, 1.0, -1.0, 1.0);
+    glMatrixMode(GL_MODELVIEW);
+    glLoadIdentity();
+    static const float kVerts[8] = { 0.0f, 0.0f, 1.0f, 0.0f, 1.0f, 1.0f, 0.0f, 1.0f };
+    static const float kUvs[8] = { 0.0f, 0.0f, 1.0f, 0.0f, 1.0f, 1.0f, 0.0f, 1.0f };
+    glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+    glEnableClientState(GL_VERTEX_ARRAY);
+    glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+    glVertexPointer(2, GL_FLOAT, 0, kVerts);
+    glTexCoordPointer(2, GL_FLOAT, 0, kUvs);
+    glDrawArrays(GL_TRIANGLE_FAN, 0, 4);
+    glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+    glDisableClientState(GL_VERTEX_ARRAY);
+    glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)prevFbo);
+    glViewport(prevViewport[0], prevViewport[1], prevViewport[2], prevViewport[3]);
+    return sSharpUi.color;
+}
+#endif
+
 static void ShowNativeUi(void)
 {
     const uint16_t *canvas = NULL;
@@ -285,6 +341,10 @@ static void ShowNativeUi(void)
         }
     }
 
+#if defined(PLATFORM_WEB) && defined(PLATFORM_DECK)
+    const GLuint sharpTex = filter == 2 ? SharpUiTexture(sNativeUiTexture, VITA_UI_WIDTH, VITA_UI_HEIGHT, 725.3333f / 960.0f) : 0;
+    glBindTexture(GL_TEXTURE_2D, sNativeUiTexture);
+#endif
     glViewport(0, 0, sRenderWidth, sRenderHeight);
     glClearColor(0.04f, 0.12f, 0.09f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
@@ -317,6 +377,10 @@ static void ShowNativeUi(void)
 
     glEnableClientState(GL_VERTEX_ARRAY);
     glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+#if defined(PLATFORM_WEB) && defined(PLATFORM_DECK)
+    if (sharpTex != 0)
+        glBindTexture(GL_TEXTURE_2D, sharpTex);
+#endif
     glVertexPointer(2, GL_FLOAT, 0, uiVerts);
     glTexCoordPointer(2, GL_FLOAT, 0, uiUvs);
     glDrawArrays(GL_TRIANGLE_FAN, 0, 4);

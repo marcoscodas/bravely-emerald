@@ -641,8 +641,14 @@ static void SyncPlatformSetting(const char *key, const int32_t value)
 #endif
     else if (strcmp(key, "filter") == 0)
     {
+#ifdef PLATFORM_WEB
+        // Setting the UI scale sets the filter back to SHARP (Platform_SetSetting), so BILINEAR
+        // became SHARP: the filter setter already sets the UI scale it needs.
+        Platform_SetSetting(PLATFORM_SETTING_FILTER, (u8)value);
+#else
         Platform_SetSetting(PLATFORM_SETTING_FILTER, (u8)value);
         Platform_SetSetting(PLATFORM_SETTING_UI_SCALE, (u8)(value != 0 ? 1 : 0));
+#endif
     }
     else if (strcmp(key, "speed") == 0) Platform_SetSetting(PLATFORM_SETTING_FAST_FORWARD_SPEED, (u8)(value + 2));
     else if (strcmp(key, "ff_button") == 0) Platform_SetSetting(PLATFORM_SETTING_FAST_FORWARD_TOGGLE, (u8)value);

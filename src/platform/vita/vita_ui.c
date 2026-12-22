@@ -1,4 +1,5 @@
 #include <stdint.h>
+#include <stdlib.h>
 #include "vita_ui_internal.h"
 #include "platform/vita_daynight.h"
 #include "platform/vita_extras.h"
@@ -547,6 +548,42 @@ bool VitaUI_Update(const uint32_t buttons)
     in.touchPressed = touched && !sPrevTouched;
     in.touchX = tx;
     in.touchY = ty;
+    in.dragging = false;
+    in.dragDy = 0;
+#ifdef PLATFORM_WEB
+    {
+        // On a touch screen a press is a tap only once the finger lifts without sliding; a finger
+        // that slides drags (lists scroll) and presses nothing. The screens read touchPressed as
+        // the tap, at the point where the finger lifted.
+        static int32_t sDownX, sDownY, sLastX, sLastY;
+        static bool sDragging;
+        bool tap = false;
+        if (touched && !sPrevTouched)
+        {
+            sDownX = sLastX = tx;
+            sDownY = sLastY = ty;
+            sDragging = false;
+        }
+        if (touched)
+        {
+            if (!sDragging && (abs(tx - sDownX) > VITA_UI_DRAG_PX || abs(ty - sDownY) > VITA_UI_DRAG_PX))
+                sDragging = true;
+            if (sDragging)
+                in.dragDy = ty - sLastY;
+            sLastX = tx;
+            sLastY = ty;
+        }
+        else if (sPrevTouched && !sDragging)
+            tap = true;
+        in.dragging = touched && sDragging;
+        in.touchPressed = tap;
+        if (tap)
+        {
+            in.touchX = sLastX;
+            in.touchY = sLastY;
+        }
+    }
+#endif
     in.blinkPhase = sBlinkPhase;
     in.animTick = sAnimTick;
 

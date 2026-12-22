@@ -138,6 +138,12 @@ game pauses while the sheet is open or the tab is hidden.
 - **Scaling.** The browser scales the canvas pixel for pixel only when each canvas pixel covers a
   whole number of screen pixels; at a ratio such as 2.625 (a common phone) rows of 2 and 3 pixels
   would show as lines, so it scales smoothly instead (`web/src/canvas_scaling.js`).
+- **Touch in the port's menus.** On the web a tap counts when the finger lifts without sliding; a
+  finger that slides drags, and the Options list scrolls under it (`vita_ui.c`, `vita_ui_options.c`).
+  Before, the press itself chose the row, so a swipe changed the option it started on.
+- **2D Scaler.** NEAREST, BILINEAR and SHARP differ again: choosing BILINEAR no longer turns into
+  SHARP (`vita_extras.c`), and SHARP enlarges the menu by a whole number with hard pixels before the
+  bilinear step to the screen, so its edges stay crisp (`sdl2.c`, 3D build).
 - **Keyboard and controller.** Maps the ten GBA buttons and Fast Forward. A key already in use swaps
   places, so no key drives two buttons. Default keys: arrows, Z = A, X = B, Return = Start,
   Backspace = Select, A = L, S = R, Space = Fast Forward; on a controller, the standard layout plus

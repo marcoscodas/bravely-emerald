@@ -63,9 +63,14 @@ typedef struct
     bool touchPressed;
     int32_t touchX;
     int32_t touchY;
+    bool dragging;      // web: the finger moved past VITA_UI_DRAG_PX since it landed (a drag, not a tap)
+    int32_t dragDy;     // web: how far the finger moved down since the last tick while dragging (UI pixels)
     uint8_t blinkPhase;
     uint32_t animTick;
 } VitaUiInput;
+
+// Web: a finger that moves this far (UI pixels) from where it landed drags instead of tapping
+#define VITA_UI_DRAG_PX 5
 
 // Shared state & art helpers exposed by vita_ui.c
 extern uint16_t gVitaUiArtPal565[16];
