@@ -212,6 +212,12 @@ progress::-moz-progress-bar { background: var(--accent); }
     width: 22px; height: 22px;
     fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round;
 }
+/* Play/Pause shows the action a tap takes; in Fast Forward it shows the fast icon, lit. */
+#play-pause path { display: none; }
+#play-pause[data-icon="pause"] .icon-pause,
+#play-pause[data-icon="play"] .icon-play,
+#play-pause[data-icon="fast"] .icon-fast { display: inline; }
+#play-pause[data-icon="fast"] { background: rgba(255, 255, 255, 0.22); }
 
 /* ---------- On-screen controls (touch.js) ---------- */
 /* With the controls on, the toolbar sits at the top centre, clear of the shoulder buttons. */
@@ -277,8 +283,8 @@ progress::-moz-progress-bar { background: var(--accent); }
     fill: none; stroke: currentColor; stroke-width: 2; stroke-linejoin: round;
 }
 .touch-control--dpad {
-    width: calc(168px * var(--touch-scale));
-    height: calc(168px * var(--touch-scale));
+    width: calc(196px * var(--touch-scale));
+    height: calc(196px * var(--touch-scale));
     border-radius: 50%;
     background: rgba(255, 255, 255, 0.08);
 }

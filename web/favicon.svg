@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- An emerald-cut gem: an octagon with a table and step facets. Original art for the web build (MIT). -->
+  <path d="M20 4h24l14 14v28L44 60H20L6 46V18z" fill="#0b6b3a"/>
+  <path d="M20 4h24l-6 10H26z" fill="#3fd47f"/>
+  <path d="M44 4l14 14-10 4-10-8z" fill="#22b566"/>
+  <path d="M58 18v28l-10-4V22z" fill="#118a4b"/>
+  <path d="M58 46L44 60l-6-10 10-8z" fill="#0a5a31"/>
+  <path d="M44 60H20l6-10h12z" fill="#074a28"/>
+  <path d="M20 60L6 46l10-4 10 8z" fill="#0a5a31"/>
+  <path d="M6 46V18l10 4v20z" fill="#159954"/>
+  <path d="M6 18L20 4l6 10-10 8z" fill="#2cc672"/>
+  <path d="M26 14h12l10 8v20l-10 8H26l-10-8V22z" fill="#1fae60"/>
+  <path d="M26 14h12l-4 6h-4z" fill="#7cf0ad" opacity="0.8"/>
+  <path d="M20 4h24l14 14v28L44 60H20L6 46V18z" fill="none" stroke="#04331b" stroke-width="2" stroke-linejoin="round"/>
+</svg>

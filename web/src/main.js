@@ -18,6 +18,8 @@ import {
 } from './quick_state.js';
 import { QuickMenu } from './quick_menu.js';
 import { FastMusic } from './fast_music.js';
+import { PlayButton } from './play_button.js';
+import { ScreenAwake } from './screen_awake.js';
 import { GameAudio } from './game_audio.js';
 import { bindPerfLog, PerfLog } from './perf_log.js';
 import { fetchFollowerTexts, followerLanguage, installFollowerTexts } from './follower_texts.js';
@@ -80,6 +82,7 @@ const ui = {
     touch: document.getElementById('touch'),
     openSettings: document.getElementById('open-settings'),
     fullscreen: document.getElementById('fullscreen'),
+    playPause: document.getElementById('play-pause'),
 };
 
 function show(state, message) {
@@ -250,16 +253,24 @@ async function startGame(pack, { tableId, engine: engineUrl, table }, notice = n
     let speeds = loadSpeeds();
     let renderScale = loadRenderScale();
     let fastHeld = false;
+    // Fast Forward latched by five quick taps on Play/Pause, until the next tap.
+    let fastLatched = false;
     // Above 1.5x the game's own sound stops; the page plays its Fast Forward music instead.
     const fastMusic = new FastMusic();
     const applySpeed = () => {
-        const speed = currentSpeed(speeds, fastHeld);
+        const speed = currentSpeed(speeds, fastHeld || fastLatched);
         engine?._WebPlatform_SetSpeed(speed);
         fastMusic.follow(engine && paused.size === 0 ? speed : 1);
     };
+    // In full screen the phone stays awake until nothing has been pressed for five minutes.
+    const screenAwake = new ScreenAwake();
     const input = new Input({
-        onMask: (mask) => engine?._WebInput_SetButtons(mask),
+        onMask: (mask) => {
+            engine?._WebInput_SetButtons(mask);
+            screenAwake.poke();
+        },
         onFast: (held) => {
+            screenAwake.poke();
             fastHeld = held;
             applySpeed();
         },
@@ -397,6 +408,16 @@ async function startGame(pack, { tableId, engine: engineUrl, table }, notice = n
     }, { capture: true });
 
     ui.openSettings.addEventListener('click', () => sheet.open());
+    const playButton = new PlayButton();
+    ui.playPause.addEventListener('click', (event) => {
+        const { paused: stopped, fast } = playButton.tap(event.timeStamp);
+        fastLatched = fast;
+        setPaused('button', stopped);
+        const { icon, label } = playButton.look;
+        ui.playPause.dataset.icon = icon;
+        ui.playPause.setAttribute('aria-label', label);
+        ui.playPause.title = icon === 'fast' ? 'Normal Speed' : `${label} (five quick taps: Fast Forward)`;
+    });
     // Safari on iPhone has no Fullscreen API for a page; there the button would do nothing.
     ui.fullscreen.hidden = !document.fullscreenEnabled;
     ui.fullscreen.addEventListener('click', () => {
@@ -440,6 +461,7 @@ async function startGame(pack, { tableId, engine: engineUrl, table }, notice = n
     };
     ui.play.addEventListener('pointermove', wake);
     ui.play.addEventListener('pointerdown', wake);
+    ui.play.addEventListener('pointerdown', () => screenAwake.poke());
     ui.toolbar.addEventListener('focusin', wake);
 
     show('playing', '');
@@ -501,7 +523,7 @@ async function startGame(pack, { tableId, engine: engineUrl, table }, notice = n
     bindPerfLog(new PerfLog({
         engine: () => engine,
         gameAudio: () => gameAudio,
-        state: () => ({ speed: currentSpeed(speeds, fastHeld), paused: [...paused].join(',') }),
+        state: () => ({ speed: currentSpeed(speeds, fastHeld || fastLatched), paused: [...paused].join(',') }),
         about: () => ({
             build: `${engineUrl} (engine ${table.engine_sha1?.slice(0, 12) ?? '?'}, ROM ${pack.romCode})`,
             settings: `speed ${speeds.game}x, fast ${speeds.fast}x | 3D resolution`

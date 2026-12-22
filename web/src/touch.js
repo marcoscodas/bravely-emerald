@@ -48,14 +48,14 @@ export const DEFAULT_LAYOUT = Object.freeze({
     visible: null,
     fast: true,
     portrait: Object.freeze({
-        DPAD: { x: 0.23, y: 0.76 }, A: { x: 0.86, y: 0.72 }, B: { x: 0.68, y: 0.8 },
+        DPAD: { x: 0.26, y: 0.8 }, A: { x: 0.86, y: 0.72 }, B: { x: 0.68, y: 0.8 },
         L: { x: 0.12, y: 0.57 }, R: { x: 0.88, y: 0.57 }, SELECT: { x: 0.38, y: 0.94 },
         START: { x: 0.62, y: 0.94 }, FAST: { x: 0.5, y: 0.57 }, STATE: { x: 0.5, y: 0.68 },
     }),
     // Fast Forward sits at the bottom centre, in reach of either thumb; Select and Start go under
     // the shoulders, clear of the D-pad and of the toolbar at the top centre.
     landscape: Object.freeze({
-        DPAD: { x: 0.1, y: 0.65 }, A: { x: 0.93, y: 0.6 }, B: { x: 0.85, y: 0.76 },
+        DPAD: { x: 0.14, y: 0.72 }, A: { x: 0.93, y: 0.6 }, B: { x: 0.85, y: 0.76 },
         L: { x: 0.07, y: 0.14 }, R: { x: 0.93, y: 0.14 }, SELECT: { x: 0.07, y: 0.33 },
         START: { x: 0.93, y: 0.33 }, FAST: { x: 0.5, y: 0.92 }, STATE: { x: 0.07, y: 0.95 },
     }),
@@ -81,6 +81,12 @@ export function controlsVisible(layout, nav = globalThis.navigator) {
 function clamp(value, low, high) {
     return Math.min(high, Math.max(low, value));
 }
+
+/**
+ * Where the D-pad used to sit by default. A saved layout that still has it there (the player never
+ * moved it) gets the new place, which is lower and nearer the middle, for the larger D-pad.
+ */
+const OLD_DPAD = { portrait: { x: 0.23, y: 0.76 }, landscape: { x: 0.1, y: 0.65 } };
 
 function copyLayout(source) {
     return {
@@ -113,6 +119,10 @@ export function loadLayout(storage = globalThis.localStorage) {
     for (const orientation of ['portrait', 'landscape']) {
         for (const { id } of TOUCH_CONTROLS) {
             const p = saved?.[orientation]?.[id];
+            const old = id === 'DPAD' && OLD_DPAD[orientation];
+            if (old && Math.abs(p?.x - old.x) < 1e-6 && Math.abs(p?.y - old.y) < 1e-6) {
+                continue;
+            }
             if (Number.isFinite(p?.x) && Number.isFinite(p?.y)) {
                 layout[orientation][id] = { x: clamp(p.x, 0, 1), y: clamp(p.y, 0, 1) };
             }

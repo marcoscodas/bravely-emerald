@@ -81,7 +81,7 @@ jobs:
       - name: Assemble the site (page files only)
         run: |
           mkdir -p _site
-          cp web/index.html web/style.css _site/
+          cp web/index.html web/style.css web/favicon.svg web/robots.txt web/sitemap.xml web/site.webmanifest _site/
           cp -r web/src _site/src
       - name: Add the engines and their tables from the releases
         env:

@@ -25,6 +25,7 @@ import { AudioRing, FRAME_SAMPLES, MAX_FRAMES, TARGET_FRAMES } from '../src/audi
 import { barNotes, fastMusicPlays, midiToHz } from '../src/fast_music.js';
 import { aifToSample, applySamples, gitBlobId, hasAll, offeredSamples } from '../src/music.js';
 import { BLOBS, makeAif, makeRom, makeTable, makeZip, sha1 } from './synthetic_rom.mjs';
+import { FAST_TAPS, PlayButton, QUICK_TAP_MS } from '../src/play_button.js';
 
 test('accepts an Emerald header of any language', () => {
     assert.deepEqual(checkEmeraldHeader(makeRom()), { ok: true, code: 'BPEE' });
@@ -568,4 +569,67 @@ test('follower lines: the ROM picks the language, a download is kept only with i
     const written = [];
     installFollowerTexts({ mkdirTree: (dir) => written.push(dir), writeFile: (path) => written.push(path) }, 'es', bytes);
     assert.deepEqual(written, ['/app0/followers/text', '/app0/followers/text/es.bin']);
+});
+
+test('Play/Pause: a tap pauses or resumes; five quick taps latch Fast Forward until the next tap', () => {
+    const button = new PlayButton();
+    assert.deepEqual(button.tap(0), { paused: true, fast: false });
+    assert.deepEqual(button.tap(5000), { paused: false, fast: false });
+    assert.equal(button.look.label, 'Pause');
+    // Slow taps never latch Fast Forward.
+    for (let i = 1; i <= 6; i++) button.tap(5000 + i * (QUICK_TAP_MS + 1));
+    assert.equal(button.fast, false);
+    let state;
+    for (let i = 0; i < FAST_TAPS; i++) state = button.tap(20000 + i * 200);
+    assert.deepEqual(state, { paused: false, fast: true });
+    assert.equal(button.look.icon, 'fast');
+    // The next tap goes back to normal speed with the game running; the one after pauses.
+    assert.deepEqual(button.tap(20000 + FAST_TAPS * 200), { paused: false, fast: false });
+    assert.deepEqual(button.tap(40000), { paused: true, fast: false });
+    assert.equal(button.look.label, 'Play');
+});
+
+test('a saved layout with the D-pad at its old default place gets the new place; a moved one stays', () => {
+    const store = (layout) => ({ getItem: () => JSON.stringify(layout) });
+    const old = { portrait: { DPAD: { x: 0.23, y: 0.76 } }, landscape: { DPAD: { x: 0.1, y: 0.65 } } };
+    const moved = { portrait: { DPAD: { x: 0.3, y: 0.7 } }, landscape: { DPAD: { x: 0.1, y: 0.65 } } };
+    assert.deepEqual(loadLayout(store(old)).portrait.DPAD, DEFAULT_LAYOUT.portrait.DPAD);
+    assert.deepEqual(loadLayout(store(old)).landscape.DPAD, DEFAULT_LAYOUT.landscape.DPAD);
+    assert.deepEqual(loadLayout(store(moved)).portrait.DPAD, { x: 0.3, y: 0.7 });
+});
+
+test('screen wake lock: held in full screen, let go after five minutes without input', async () => {
+    const { ScreenAwake, AWAKE_IDLE_MS } = await import('../src/screen_awake.js');
+    let clock = 0;
+    const events = new EventTarget();
+    const doc = Object.assign(events, { fullscreenElement: null, visibilityState: 'visible' });
+    const held = [];
+    const nav = { wakeLock: { request: async () => {
+        const lock = { released: false, release: async () => { lock.released = true; } };
+        held.push(lock);
+        return lock;
+    } } };
+    const awake = new ScreenAwake({ nav, doc, now: () => clock });
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+    awake.poke();
+    await settle();
+    assert.equal(held.length, 0, 'not in full screen: no lock');
+    doc.fullscreenElement = {};
+    awake.poke();
+    await settle();
+    assert.equal(held.length, 1);
+    assert.equal(held[0].released, false);
+    clock += AWAKE_IDLE_MS + 1;
+    awake.update();
+    await settle();
+    assert.equal(held[0].released, true, 'idle for five minutes: let go');
+    awake.poke();
+    await settle();
+    assert.equal(held.length, 2, 'input again: held again');
+    doc.fullscreenElement = null;
+    awake.update();
+    await settle();
+    assert.equal(held[1].released, true, 'left full screen: let go');
+    clearTimeout(awake.timer);
 });

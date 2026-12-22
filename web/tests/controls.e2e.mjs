@@ -146,3 +146,32 @@ test('runs faster while Fast Forward is held, at the speeds chosen in Settings, 
     await page.locator('#open-settings').click();
     await expect(page.locator('[data-device="touch"]')).toBeHidden();
 });
+
+test('Play/Pause pauses and resumes; five quick taps latch Fast Forward until the next tap', async ({ page }) => {
+    await page.goto('/');
+    await page.locator('#rom-input').setInputFiles(romFile);
+    await expect(page.locator('#status')).toHaveAttribute('data-state', 'playing');
+    await page.waitForFunction(() => globalThis.engineCalls);
+    const button = page.locator('#play-pause');
+    const lastSpeed = () => lastCall(page, 'speed');
+
+    await button.click();
+    await expect.poll(() => lastPaused(page)).toBe(1);
+    await expect(button).toHaveAttribute('aria-label', 'Play');
+    await page.waitForTimeout(600);
+    await button.click();
+    await expect.poll(() => lastPaused(page)).toBe(0);
+    await expect(button).toHaveAttribute('aria-label', 'Pause');
+
+    await page.waitForTimeout(600);
+    for (let i = 0; i < 5; i++) await button.click({ delay: 10 });
+    await expect.poll(lastSpeed).toBe(3);
+    await expect.poll(() => lastPaused(page)).toBe(0);
+    await expect(button).toHaveAttribute('data-icon', 'fast');
+    await expect(button).toHaveAttribute('aria-label', 'Normal Speed');
+
+    await button.click();
+    await expect.poll(lastSpeed).toBe(1);
+    await expect.poll(() => lastPaused(page)).toBe(0);
+    await expect(button).toHaveAttribute('aria-label', 'Pause');
+});

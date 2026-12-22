@@ -5,7 +5,34 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https://raw.githubusercontent.com">
-<title>Bravely Emerald</title>
+<title>Bravely Emerald - HD-2D Emerald in your browser</title>
+<meta name="description" content="Play the HD-2D Emerald fan port in your browser: voxel world, original music, saves kept in your browser. Bring your own Pokémon Emerald ROM; the site hosts no game data.">
+<meta name="robots" content="index, follow">
+<link rel="canonical" href="https://ossavemu.github.io/bravely-emerald/">
+<meta name="theme-color" content="#0b6b3a">
+<meta name="application-name" content="Bravely Emerald">
+<meta name="apple-mobile-web-app-title" content="Bravely Emerald">
+<meta name="mobile-web-app-capable" content="yes">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Bravely Emerald">
+<meta property="og:title" content="Bravely Emerald - HD-2D Emerald in your browser">
+<meta property="og:description" content="Play the HD-2D Emerald fan port in your browser: voxel world, original music, saves kept in your browser. Bring your own Pokémon Emerald ROM; the site hosts no game data.">
+<meta property="og:url" content="https://ossavemu.github.io/bravely-emerald/">
+<meta property="og:image" content="https://ossavemu.github.io/bravely-emerald/favicon.svg">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="es_ES">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Bravely Emerald - HD-2D Emerald in your browser">
+<meta name="twitter:description" content="Play the HD-2D Emerald fan port in your browser: voxel world, original music, saves kept in your browser. Bring your own Pokémon Emerald ROM; the site hosts no game data.">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="manifest" href="site.webmanifest">
+<script type="application/ld+json">
+{"@context": "https://schema.org", "@type": "WebApplication", "name": "Bravely Emerald",
+ "url": "https://ossavemu.github.io/bravely-emerald/", "description": "Play the HD-2D Emerald fan port in your browser: voxel world, original music, saves kept in your browser. Bring your own Pokémon Emerald ROM; the site hosts no game data.",
+ "applicationCategory": "GameApplication", "operatingSystem": "Any (a modern browser)",
+ "browserRequirements": "Requires WebAssembly and WebGL", "isAccessibleForFree": true,
+ "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}
+</script>
 <link rel="stylesheet" href="style.css">
 <script type="module" src="src/main.js"></script>
 </head>
@@ -40,6 +67,13 @@
   <div id="toolbar" class="toolbar glass" role="toolbar" aria-label="Game controls">
     <button id="open-settings" class="icon-btn" type="button" aria-label="Settings" title="Settings (Esc)">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h4M8 9v4M15 12h.01M18 10h.01"/><path d="M7 6h10a5 5 0 0 1 4.9 6l-.8 4a3 3 0 0 1-5.4 1.1L14.5 15h-5l-1.2 2.1A3 3 0 0 1 2.9 16l-.8-4A5 5 0 0 1 7 6Z"/></svg>
+    </button>
+    <button id="play-pause" class="icon-btn" type="button" aria-label="Pause" title="Pause (five quick taps: Fast Forward)" data-icon="pause">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path class="icon-pause" d="M9 5v14M15 5v14"/>
+        <path class="icon-play" d="M8 5l11 7-11 7z"/>
+        <path class="icon-fast" d="M4 6l7 6-7 6zM13 6l7 6-7 6z"/>
+      </svg>
     </button>
     <button id="fullscreen" class="icon-btn" type="button" aria-label="Full Screen" title="Full Screen">
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
