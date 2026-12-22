@@ -79,6 +79,30 @@ test('shows the on-screen controls on a phone and plays with them', async ({ pag
     await expect.poll(() => lastCall(page, 'speed')).toBe(1);
 });
 
+test('the D-pad follows a finger that slides away: it keeps walking outside the circle and turns back at once', async ({ page }) => {
+    const lastButtons = () => lastCall(page, 'buttons');
+    const LEFT = 32;
+    const touch = await fingers(page);
+    const [dx, dy, dr] = await centre(page, 'DPAD');
+
+    await touch.start([[1, dx + dr * 0.5, dy]]);
+    await expect.poll(lastButtons).toBe(RIGHT);
+    // Far outside the circle the finger still holds Right. The D-pad leans after it, a little.
+    await touch.move([[1, dx + dr * 2.5, dy]]);
+    await expect.poll(lastButtons).toBe(RIGHT);
+    const [movedX] = await centre(page, 'DPAD');
+    expect(movedX).toBeGreaterThan(dx + dr * 0.3);
+    expect(movedX).toBeLessThan(dx + dr * 0.4);
+    await expect(page.locator('.dpad-knob')).toHaveCSS('opacity', '1');
+    // A short slide back turns to Left without walking back to where the D-pad was.
+    await touch.move([[1, dx + dr * 1.9, dy]]);
+    await expect.poll(lastButtons).toBe(LEFT);
+    await touch.end();
+    await expect.poll(lastButtons).toBe(0);
+    const [homeX] = await centre(page, 'DPAD');
+    expect(Math.abs(homeX - dx)).toBeLessThan(1);
+});
+
 test('Edit Layout moves a control, keeps it after a reload, and Restore Defaults puts it back', async ({ page }) => {
     await page.locator('#open-settings').click();
     await expect(page.locator('[data-device="touch"]')).toHaveAttribute('aria-pressed', 'true');

@@ -131,7 +131,10 @@ game pauses while the sheet is open or the tab is hidden.
   Backspace = Select, A = L, S = R, Space = Fast Forward; on a controller, the standard layout plus
   the left stick, and the right trigger for Fast Forward.
 - **Touch.** On phones and tablets the page shows a D-pad, the GBA buttons and Fast Forward over the
-  game (`src/touch.js`); several fingers work at once and a finger can slide between buttons. Edit
+  game (`src/touch.js`); several fingers work at once and a finger can slide between buttons. The
+  D-pad works like the floating joysticks of mobile games: the finger that lands on it holds it until
+  it lifts, even outside the circle, and its centre follows a finger that slides away, so turning
+  back takes a short slide. A knob shows where the finger is. Edit
   Layout lets the player drag them and set their size, with one layout for portrait and one for
   landscape. The behaviour follows EmulatorJS (mobile check, D-pad dead centre and 35 to 55 degree
   diagonals, 3x fast forward) and gbajs3 (dragging in an edit mode, a layout per orientation),

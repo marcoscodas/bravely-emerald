@@ -1,6 +1,6 @@
 // On-screen controls of the web build, shown on phones and tablets: a D-pad, the GBA buttons,
 // Fast Forward and, when Quick Save is on, a button that opens the quick-save slots. Several fingers work at once and a finger can slide from one
-// button to another. In Edit Layout the player drags the controls where they like and sets their
+// button to another. The D-pad follows its finger as a floating joystick does. In Edit Layout the player drags the controls where they like and sets their
 // size; the layout is kept in localStorage, one for portrait and one for landscape.
 //
 // The behaviour follows two open-source browser emulators, re-implemented here rather than copied:
@@ -19,6 +19,14 @@ const DPAD_DEAD_ZONE = 0.12;
 /** Between these angles from an axis, in degrees, a D-pad touch presses both directions. */
 const DIAGONAL_FROM = 35;
 const DIAGONAL_TO = 55;
+/**
+ * How far, as a share of the D-pad's radius, a finger can be from the D-pad's moving centre. A
+ * finger that goes farther drags the centre along (as the floating joysticks of mobile games do),
+ * so turning back needs only a short slide, and a finger that leaves the circle keeps walking.
+ */
+export const DPAD_LEASH = 0.4;
+/** How far, as a share of its radius, the D-pad is drawn away from its place while it follows. */
+const DPAD_SHOWN_DRIFT = 0.35;
 export const TOUCH_SIZES = { min: 0.7, max: 1.5, step: 0.05 };
 
 /** The on-screen controls and the text each one shows. */
@@ -138,6 +146,21 @@ export function dpadMask(dx, dy, radius) {
     return horizontal | vertical;
 }
 
+/**
+ * Where the D-pad's moving centre goes when the finger is at (x, y): it stays put while the finger
+ * is within `leash` of it, and otherwise moves straight towards the finger until it is `leash` away.
+ */
+export function followCentre(centre, x, y, leash) {
+    const dx = x - centre.x;
+    const dy = y - centre.y;
+    const distance = Math.hypot(dx, dy);
+    if (distance <= leash) {
+        return centre;
+    }
+    const pull = (distance - leash) / distance;
+    return { x: centre.x + dx * pull, y: centre.y + dy * pull };
+}
+
 export class TouchControls {
     /**
      * @param {object} options
@@ -154,6 +177,8 @@ export class TouchControls {
         this.layout = loadLayout();
         this.editing = false;
         this.pointers = new Map();
+        /** The finger that holds the D-pad, from its first touch until it lifts, or null. */
+        this.stick = null;
         this.portrait = matchMedia('(orientation: portrait)');
         this.controls = new Map();
         this.editBar = document.getElementById('touch-edit');
@@ -170,6 +195,9 @@ export class TouchControls {
                     span.className = `dpad-arm dpad-arm--${arm}`;
                     control.append(span);
                 }
+                const knob = document.createElement('span');
+                knob.className = 'dpad-knob';
+                control.append(knob);
             } else if (id === 'FAST') {
                 control.innerHTML = '<svg viewBox="0 0 24 24"><path d="M4 6l7 6-7 6zM13 6l7 6-7 6z"/></svg>';
             } else if (id === 'STATE') {
@@ -288,6 +316,7 @@ export class TouchControls {
     /** Lets go of every held control. */
     release() {
         this.pointers.clear();
+        this.dropStick();
         this.input.setTouch(0, false);
     }
 
@@ -309,7 +338,16 @@ export class TouchControls {
             this.onQuickSave();
             return;
         }
-        if (event.type === 'pointerup' || event.type === 'pointercancel') {
+        if (this.stick?.pointerId === event.pointerId) {
+            if (event.type === 'pointerup' || event.type === 'pointercancel') {
+                this.dropStick();
+            } else {
+                this.moveStick(event.clientX, event.clientY);
+            }
+        } else if (event.type === 'pointerdown' && !this.stick
+            && this.controlAt(event.clientX, event.clientY)?.dataset.control === 'DPAD') {
+            this.grabStick(event);
+        } else if (event.type === 'pointerup' || event.type === 'pointercancel') {
             this.pointers.delete(event.pointerId);
         } else if (event.type === 'pointerdown' || this.pointers.has(event.pointerId)) {
             this.pointers.set(event.pointerId, this.controlAt(event.clientX, event.clientY) ? event : null);
@@ -320,17 +358,62 @@ export class TouchControls {
         this.update();
     }
 
+    /** A finger lands on the D-pad: it holds it until it lifts, wherever it slides. */
+    grabStick(event) {
+        const box = this.controls.get('DPAD').getBoundingClientRect();
+        const home = { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+        this.stick = { pointerId: event.pointerId, home, centre: home, radius: box.width / 2, x: home.x, y: home.y };
+        this.root.setPointerCapture?.(event.pointerId);
+        this.moveStick(event.clientX, event.clientY);
+    }
+
+    moveStick(x, y) {
+        const stick = this.stick;
+        const area = this.root.getBoundingClientRect();
+        const centre = followCentre(stick.centre, x, y, stick.radius * DPAD_LEASH);
+        // The D-pad follows the finger but stays on the screen.
+        stick.centre = {
+            x: clamp(centre.x, area.left, area.right),
+            y: clamp(centre.y, area.top, area.bottom),
+        };
+        stick.x = x;
+        stick.y = y;
+        // On screen the D-pad leans only a little after the finger, so it never covers the buttons.
+        const dpad = this.controls.get('DPAD');
+        const driftX = stick.centre.x - stick.home.x;
+        const driftY = stick.centre.y - stick.home.y;
+        const lean = Math.min(1, (stick.radius * DPAD_SHOWN_DRIFT) / (Math.hypot(driftX, driftY) || 1));
+        dpad.style.translate = `${driftX * lean}px ${driftY * lean}px`;
+        const reach = stick.radius * DPAD_LEASH;
+        const dx = x - stick.centre.x;
+        const dy = y - stick.centre.y;
+        const scale = Math.min(1, reach / (Math.hypot(dx, dy) || 1));
+        dpad.style.setProperty('--knob-x', `${dx * scale}px`);
+        dpad.style.setProperty('--knob-y', `${dy * scale}px`);
+    }
+
+    /** The D-pad's finger lifts: the D-pad goes back to its place. */
+    dropStick() {
+        this.stick = null;
+        const dpad = this.controls.get('DPAD');
+        dpad.style.translate = '';
+        dpad.style.removeProperty('--knob-x');
+        dpad.style.removeProperty('--knob-y');
+    }
+
     /** Works out the held buttons from where each finger is now. */
     update() {
         let mask = 0;
         let fast = false;
+        if (this.stick) {
+            const { x, y, centre, radius } = this.stick;
+            mask |= dpadMask(x - centre.x, y - centre.y, radius);
+        }
         for (const point of this.pointers.values()) {
             const control = point && this.controlAt(point.clientX, point.clientY);
             const id = control?.dataset.control;
             if (id === 'DPAD') {
-                const box = control.getBoundingClientRect();
-                mask |= dpadMask(point.clientX - (box.left + box.width / 2),
-                    point.clientY - (box.top + box.height / 2), box.width / 2);
+                // Another finger slid onto the D-pad: only the finger that landed on it steers it.
             } else if (id === 'FAST') {
                 fast = true;
             } else if (id && BIT[id]) {
@@ -338,7 +421,7 @@ export class TouchControls {
             }
         }
         for (const [id, control] of this.controls) {
-            const held = id === 'DPAD' ? (mask & (BIT.UP | BIT.DOWN | BIT.LEFT | BIT.RIGHT)) !== 0
+            const held = id === 'DPAD' ? this.stick !== null
                 : id === 'FAST' ? fast : (mask & BIT[id]) !== 0;
             control.classList.toggle('touch-control--held', held);
         }

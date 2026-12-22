@@ -30,7 +30,8 @@ test('records a line a second once switched on, and Copy takes the last minute',
     await toggle.check();
     const text = page.locator('#perf-text');
     await expect(text).toContainText(/ {2}2s \| screen /, { timeout: 5000 });
-    await expect(text).toContainText('game 60/s');
+    // The fake engine counts frames by the clock, so a late tick on a busy machine reads 59 or 61.
+    await expect(text).toContainText(/game (5[5-9]|6[0-5])\/s/);
     await expect(text).toContainText('3D on scene 544x310');
     await expect(text).toContainText('paused(sheet)');
 

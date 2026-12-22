@@ -11,7 +11,7 @@ import {
     currentSpeed, DEFAULT_BINDINGS, DEFAULT_SPEEDS, fastHeld, keyLabel, loadBindings, loadSpeeds, maskFromKeys,
     maskFromPad, padLabel, rebind, saveBindings, saveSpeeds,
 } from '../src/input.js';
-import { controlsVisible, DEFAULT_LAYOUT, dpadMask, isMobile, loadLayout, saveLayout } from '../src/touch.js';
+import { controlsVisible, DEFAULT_LAYOUT, dpadMask, followCentre, isMobile, loadLayout, saveLayout } from '../src/touch.js';
 import { loadRenderScale, renderScaleLabel, saveRenderScale } from '../src/render_scale.js';
 import { isZip, romFromZip } from '../src/rom_zip.js';
 import { checkSaveFile, listSaves, SAVE_SIZE, saveSlots } from '../src/saves.js';
@@ -148,6 +148,14 @@ test('speeds: defaults, saved values, rejects values not offered, and Fast Forwa
     assert.equal(currentSpeed({ game: 1, fast: 3 }, false), 1);
     assert.equal(currentSpeed({ game: 1, fast: 3 }, true), 3);
     assert.equal(currentSpeed({ game: 3, fast: 2 }, true), 3);
+});
+
+test('D-pad centre: stays while the finger is on the leash, then follows it', () => {
+    const home = { x: 100, y: 100 };
+    assert.equal(followCentre(home, 120, 100, 30), home);
+    assert.deepEqual(followCentre(home, 200, 100, 30), { x: 170, y: 100 });
+    const moved = followCentre(home, 100 + 30, 100 + 40, 30);
+    assert.ok(Math.abs(Math.hypot(130 - moved.x, 140 - moved.y) - 30) < 1e-9);
 });
 
 test('D-pad: dead centre, wide arms, diagonals only between 35 and 55 degrees', () => {

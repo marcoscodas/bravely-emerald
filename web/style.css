@@ -287,6 +287,18 @@ progress::-moz-progress-bar { background: var(--accent); }
 .dpad-arm--down { bottom: 14%; border-width: 18px 12.5px 0; border-top-color: currentColor; }
 .dpad-arm--left { left: 14%; border-width: 12.5px 18px 12.5px 0; border-right-color: currentColor; }
 .dpad-arm--right { right: 14%; border-width: 12.5px 0 12.5px 18px; border-left-color: currentColor; }
+/* The D-pad's knob shows where the finger is; the D-pad itself follows a finger that slides away. */
+.dpad-knob {
+    position: absolute;
+    width: 34%;
+    height: 34%;
+    border-radius: 50%;
+    background: rgba(255, 255, 255, 0.32);
+    translate: var(--knob-x, 0) var(--knob-y, 0);
+    opacity: 0;
+    pointer-events: none;
+}
+.touch-control--dpad.touch-control--held .dpad-knob { opacity: 1; }
 
 /* Edit Layout: the controls get a dashed outline and follow the finger (as in gbajs3). */
 .touch--editing .touch-control { border: 2px dashed var(--accent); cursor: grab; }
