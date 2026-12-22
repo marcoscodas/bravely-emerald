@@ -58,6 +58,12 @@ static enum VitaUiSection sActiveSec = VITA_UI_SEC_MAP;
 
 static uint32_t sPrevButtons = 0;
 static bool sPrevTouched = false;
+#ifdef PLATFORM_WEB
+// A tap needs a press that began with the menu open. Opening sets sPrevTouched (to swallow the touch
+// that opened it), which alone would make the first frame without a touch a tap at the last point
+// touched, often the dock: in a battle that closed the party or bag at once.
+static bool sTapArmed = false;
+#endif
 static uint32_t sAnimTick = 0;
 static uint8_t sBlinkPhase = 0;
 
@@ -314,6 +320,9 @@ void VitaUI_Open(enum VitaUiSection section)
         sIsOpen = true;
         sPrevButtons = ~0U;
         sPrevTouched = true;
+#ifdef PLATFORM_WEB
+        sTapArmed = false;
+#endif
         PlaySE(SE_WIN_OPEN);
     }
     EnterSection(section, false, 0, ITEM_NONE);
@@ -326,6 +335,9 @@ void VitaUI_OpenStandaloneOptions(void)
     sIsOpen = true;
     sPrevButtons = ~0U;
     sPrevTouched = true;
+#ifdef PLATFORM_WEB
+    sTapArmed = false;
+#endif
     PlaySE(SE_WIN_OPEN);
     EnterSection(VITA_UI_SEC_OPTIONS, false, 0, ITEM_NONE);
 }
@@ -560,6 +572,7 @@ bool VitaUI_Update(const uint32_t buttons)
         bool tap = false;
         if (touched && !sPrevTouched)
         {
+            sTapArmed = true;
             sDownX = sLastX = tx;
             sDownY = sLastY = ty;
             sDragging = false;
@@ -573,8 +586,10 @@ bool VitaUI_Update(const uint32_t buttons)
             sLastX = tx;
             sLastY = ty;
         }
-        else if (sPrevTouched && !sDragging)
+        else if (sPrevTouched && !sDragging && sTapArmed)
             tap = true;
+        if (!touched)
+            sTapArmed = false;
         in.dragging = touched && sDragging;
         in.touchPressed = tap;
         if (tap)
