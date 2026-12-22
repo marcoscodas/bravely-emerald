@@ -860,6 +860,23 @@ bool VitaUiParty_Update(const VitaUiInput *in)
     return changed;
 }
 
+#ifdef PLATFORM_WEB
+// While teaching a TM/HM, draws the LEARNED / ABLE! / NO tag right-aligned at (x, y) and returns true.
+static bool DrawTmTag(uint16_t *dst, const size_t pitch, const VitaUiClip *clip, struct Pokemon *mon, const int32_t x, const int32_t y)
+{
+    if (sMode != PARTY_MODE_BAG_TARGET || GetPocketByItemId(sPendingBagItem) != POCKET_TM_HM)
+        return false;
+    const uint16_t mv = ItemIdToBattleMoveId(sPendingBagItem);
+    const bool knows = MonKnowsMove(mon, mv);
+    const bool able = CanMonLearnTMHM(mon, (uint8_t)(sPendingBagItem - ITEM_TM01));
+    VitaUiArt_DrawStrAsciiRight(
+        dst, pitch, clip, VITA_FONT_SMALL_NARROW,
+        knows ? VITA_L10N("LEARNED", "SABIDO") : (able ? VITA_L10N("ABLE!", "¡PUEDE!") : "NO"),
+        x, y, knows ? UI_INK_BLUE : (able ? UI_HP_GREEN : UI_INK_RED), VITA_UI_NO_SHADOW);
+    return true;
+}
+#endif
+
 static void DrawStatusBadge(uint16_t *dst, const size_t pitch, struct Pokemon *mon, const int32_t x, const int32_t y)
 {
     const VitaUiClip *const clip = VitaUi_FullClip();
@@ -1223,8 +1240,14 @@ void VitaUiParty_Render(uint16_t *dst, const size_t pitch, const uint8_t blinkPh
                 VitaUiArt_DrawStrAscii(dst, pitch, clip, VITA_FONT_SMALL_NARROW, lvStr, cx + 8, cy + 67, UI_INK_MUTED, VITA_UI_NO_SHADOW);
                 DrawStatusBadge(dst, pitch, mon, cx + 74, cy + 67);
                 VitaUi_DrawHpBar(dst, pitch, cx + 8, cy + 80, 86, 5, hp, maxHp);
-                snprintf(lvStr, sizeof(lvStr), "%u/%u", hp, maxHp);
-                VitaUiArt_DrawStrAsciiRight(dst, pitch, clip, VITA_FONT_SMALL_NARROW, lvStr, cx + 94, cy + 67, UI_INK_DARK, VITA_UI_NO_SHADOW);
+#ifdef PLATFORM_WEB
+                // Teaching a TM/HM: the compatibility tag takes the HP numbers' place (they were drawn on top of each other).
+                if (!DrawTmTag(dst, pitch, clip, mon, cx + 94, cy + 67))
+#endif
+                {
+                    snprintf(lvStr, sizeof(lvStr), "%u/%u", hp, maxHp);
+                    VitaUiArt_DrawStrAsciiRight(dst, pitch, clip, VITA_FONT_SMALL_NARROW, lvStr, cx + 94, cy + 67, UI_INK_DARK, VITA_UI_NO_SHADOW);
+                }
             }
         }
         else
@@ -1238,13 +1261,19 @@ void VitaUiParty_Render(uint16_t *dst, const size_t pitch, const uint8_t blinkPh
                 VitaUiArt_DrawStrAscii(dst, pitch, clip, VITA_FONT_SMALL_NARROW, lvStr, cx + 38, cy + 17, UI_INK_MUTED, VITA_UI_NO_SHADOW);
                 DrawStatusBadge(dst, pitch, mon, cx + 78, cy + 18);
                 VitaUi_DrawHpBar(dst, pitch, cx + 106, cy + 8, 88, 5, hp, maxHp);
-                snprintf(lvStr, sizeof(lvStr), "%u / %u", hp, maxHp);
-                VitaUiArt_DrawStrAsciiRight(dst, pitch, clip, VITA_FONT_SMALL_NARROW, lvStr, cx + 194, cy + 16, UI_INK_DARK, VITA_UI_NO_SHADOW);
+#ifdef PLATFORM_WEB
+                if (!DrawTmTag(dst, pitch, clip, mon, cx + 194, cy + 16))
+#endif
+                {
+                    snprintf(lvStr, sizeof(lvStr), "%u / %u", hp, maxHp);
+                    VitaUiArt_DrawStrAsciiRight(dst, pitch, clip, VITA_FONT_SMALL_NARROW, lvStr, cx + 194, cy + 16, UI_INK_DARK, VITA_UI_NO_SHADOW);
+                }
 
                 if (GetMonData(mon, MON_DATA_HELD_ITEM) != ITEM_NONE)
                     VitaUiArt_FillRect(dst, pitch, clip, cx + 28, cy + 22, 5, 5, UI_INK_GOLD);
 
                 // Compatibility tag when teaching a TM/HM
+#ifndef PLATFORM_WEB
                 if (sMode == PARTY_MODE_BAG_TARGET && GetPocketByItemId(sPendingBagItem) == POCKET_TM_HM)
                 {
                     const uint16_t mv = ItemIdToBattleMoveId(sPendingBagItem);
@@ -1255,6 +1284,7 @@ void VitaUiParty_Render(uint16_t *dst, const size_t pitch, const uint8_t blinkPh
                         knows ? VITA_L10N("LEARNED", "SABIDO") : (able ? VITA_L10N("ABLE!", "¡PUEDE!") : "NO"),
                         cx + 194, cy + 16, knows ? UI_INK_BLUE : (able ? UI_HP_GREEN : UI_INK_RED), VITA_UI_NO_SHADOW);
                 }
+#endif
             }
         }
     }
