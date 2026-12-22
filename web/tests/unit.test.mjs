@@ -644,3 +644,23 @@ test('the canvas is pixelated only at a whole scale', () => {
     assert.equal(canvasRendering(480, 960, 1), 'auto', 'shrunk: smooth');
     assert.equal(canvasRendering(0, 960, 1), 'pixelated', 'not laid out yet');
 });
+
+test('a battle ending flashes white, then fades once the overworld is back', async () => {
+    const { nextFade } = await import('../src/battle_fade.js');
+    const { SCENE } = await import('../src/scene.js');
+    const run = (scenes) => {
+        let state = { inBattle: false, held: false };
+        return scenes.map((scene) => {
+            const out = nextFade(state, scene);
+            state = out.state;
+            return out.action;
+        });
+    };
+    // The battle's own party menu does not end it; the transition scene holds the white.
+    assert.deepEqual(run([SCENE.WORLD, SCENE.BATTLE, SCENE.MENU, SCENE.BATTLE, SCENE.OTHER, SCENE.WORLD]),
+        ['', '', '', '', 'flash', 'fade']);
+    // Straight back to the overworld: flash and fade at once.
+    assert.deepEqual(run([SCENE.BATTLE, SCENE.DIALOG]), ['', 'flash-fade']);
+    // No battle, no flash.
+    assert.deepEqual(run([SCENE.WORLD, SCENE.MENU, SCENE.WORLD, SCENE.OTHER, SCENE.WORLD]), ['', '', '', '', '']);
+});

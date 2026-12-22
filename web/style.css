@@ -171,6 +171,16 @@ progress::-moz-progress-bar { background: var(--accent); }
 
 /* The game's own shape (main.js sets --game-aspect): 3:2 in the 2D build, 960:544 in the HD-2D
    one. The canvas fills the screen's width or height, whichever runs out first. */
+/* The canvas and the battle-end flash (battle_fade.js) share the grid cell, at the same size. */
+.play canvas, .battle-fade {
+    grid-area: 1 / 1;
+    width: min(100vw, calc(100dvh * var(--game-aspect, 1.5))) !important;
+    height: auto !important;
+    aspect-ratio: var(--game-aspect, 1.5);
+}
+.battle-fade { background: #ffffff; pointer-events: none; opacity: 0; }
+.battle-fade[hidden] { display: none; }
+
 .play canvas {
     width: min(100vw, calc(100dvh * var(--game-aspect, 1.5))) !important;
     height: auto !important;

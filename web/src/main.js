@@ -4,6 +4,7 @@
 // Save and the higher-quality instruments to it.
 // Runs on the page's main thread. Original code for the web build (MIT).
 
+import { BattleFade } from './battle_fade.js';
 import { checkEmeraldHeader, sha1Hex } from './rom_check.js';
 import { isZip, romFromZip } from './rom_zip.js';
 import { extractAssets, validateTable } from './asset_pack.js';
@@ -80,6 +81,7 @@ const ui = {
     progress: document.getElementById('progress'),
     play: document.getElementById('play'),
     canvas: document.getElementById('canvas'),
+    battleFade: document.getElementById('battle-fade'),
     toolbar: document.getElementById('toolbar'),
     toast: document.getElementById('toast'),
     touch: document.getElementById('touch'),
@@ -512,11 +514,15 @@ async function startGame(pack, { tableId, engine: engineUrl, table }, notice = n
         gameAudio.context?.close().catch(() => {});
         gameAudio = undefined;
     }
+    const battleFade = new BattleFade(ui.battleFade);
     engine = await createEngine({
         gameAudio,
         canvas: ui.canvas,
         // The HD-2D engine says when it moves between the overworld, a battle and the Start menu.
-        onScene: (scene) => touch?.setScene(scene),
+        onScene: (scene) => {
+            touch?.setScene(scene);
+            battleFade.onScene(scene);
+        },
         // Files the engine fetches next to itself (the 3D build's pokeemerald.data), found from
         // the engine's folder rather than the page's.
         locateFile: (path) => versioned(new URL(path, new URL(engineUrl, import.meta.url)).href, table.engine_sha1),

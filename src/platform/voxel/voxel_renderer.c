@@ -5386,6 +5386,55 @@ static void Pass_Entities(void)
 
         // Reversed-depth flat warm-ivory silhouette when occluded behind 3D roofs or tree crowns (ctr_voxel.c:L8798)
         int32_t playerFirst = VoxelEntities_PlayerVertexFirst();
+#ifdef PLATFORM_WEB
+        // Web: every character card (NPCs and the follower too) gets the silhouette, so people hidden behind a
+        // building stay findable. The others are fainter than the player's, which is drawn last, on top.
+        {
+            enum { SIL_MAX = 16 * 6 * 2 };
+            static VoxelGlVertex sOthers[SIL_MAX];
+            uint32_t cFirst = 0, cEnd = 0, n = 0;
+            VoxelEntities_CharacterRange(&cFirst, &cEnd);
+            if (cEnd > sEntityGlCount) cEnd = sEntityGlCount;
+            for (uint32_t v = cFirst; v + 6 <= cEnd && n + 6 <= SIL_MAX; v += 6)
+            {
+                if (playerFirst >= 0 && v == (uint32_t)playerFirst)
+                    continue;
+                for (uint32_t k = 0; k < 6; ++k)
+                {
+                    VoxelGlVertex s = sEntityGlVerts[v + k];
+                    s.r = 240;
+                    s.g = 232;
+                    s.b = 216;
+                    s.a = (uint8_t)((uint32_t)s.a * 120u / 255u);
+                    sOthers[n++] = s;
+                }
+            }
+            if (n > 0)
+            {
+                glDepthFunc(GL_GREATER);
+                glDepthMask(GL_FALSE);
+                glEnable(GL_BLEND);
+                glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+                glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_COMBINE);
+                glTexEnvi(GL_TEXTURE_ENV, GL_COMBINE_RGB, GL_REPLACE);
+                glTexEnvi(GL_TEXTURE_ENV, GL_SRC0_RGB, GL_PRIMARY_COLOR);
+                glTexEnvi(GL_TEXTURE_ENV, GL_OPERAND0_RGB, GL_SRC_COLOR);
+                glTexEnvi(GL_TEXTURE_ENV, GL_COMBINE_ALPHA, GL_MODULATE);
+                glTexEnvi(GL_TEXTURE_ENV, GL_SRC0_ALPHA, GL_TEXTURE);
+                glTexEnvi(GL_TEXTURE_ENV, GL_OPERAND0_ALPHA, GL_SRC_ALPHA);
+                glTexEnvi(GL_TEXTURE_ENV, GL_SRC1_ALPHA, GL_PRIMARY_COLOR);
+                glTexEnvi(GL_TEXTURE_ENV, GL_OPERAND1_ALPHA, GL_SRC_ALPHA);
+                glVertexPointer(3, GL_FLOAT, sizeof(VoxelGlVertex), &sOthers[0].x);
+                glTexCoordPointer(2, GL_FLOAT, sizeof(VoxelGlVertex), &sOthers[0].u);
+                glColorPointer(4, GL_UNSIGNED_BYTE, sizeof(VoxelGlVertex), &sOthers[0].r);
+                glDrawArrays(GL_TRIANGLES, 0, (GLsizei)n);
+                glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+                glDisable(GL_BLEND);
+                glDepthMask(GL_TRUE);
+                glDepthFunc(GL_LEQUAL);
+            }
+        }
+#endif
         if (playerFirst >= 0 && (uint32_t)(playerFirst + 6) <= sEntityGlCount)
         {
             VoxelGlVertex silVerts[6];
