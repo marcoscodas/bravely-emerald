@@ -316,7 +316,7 @@ LINK_3D=""
 EXPORTS_3D=""
 if [ "$WEB_3D" = 1 ]; then
     # The 3D scene's resolution, from the page's Resolution setting (web_deck.c).
-    EXPORTS_3D=",_WebPlatform_SetRenderScale"
+    EXPORTS_3D=",_WebPlatform_SetRenderScale,_WebPerf_Read"
     # The voxel and UI files the Deck build ships next to the game (assets/voxel, assets/ui): made
     # by this project, so they can be served. followers/ and ui2/ hold Nintendo's sprites and stay
     # out; the game runs without them, as on the Deck.

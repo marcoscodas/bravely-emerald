@@ -19,6 +19,8 @@ import {
     hotkeyAction, parseSlotFile, quickSaveEnabled, setQuickSaveEnabled, slotFile, StateBridge,
 } from '../src/quick_state.js';
 import { quickKeys } from '../src/settings.js';
+import { ENGINE_STATS, perfLine } from '../src/perf_log.js';
+import { AudioRing, FRAME_SAMPLES, MAX_FRAMES, TARGET_FRAMES } from '../src/audio_ring.js';
 import { barNotes, midiToHz } from '../src/fast_music.js';
 import { aifToSample, applySamples, gitBlobId, hasAll, offeredSamples } from '../src/music.js';
 import { BLOBS, makeAif, makeRom, makeTable, makeZip, sha1 } from './synthetic_rom.mjs';
@@ -387,14 +389,102 @@ test('Fast Forward music: each bar keeps to its chord, loops, and brings the lea
     assert.deepEqual(barNotes(5).filter((n) => n.voice !== 'arp'), barNotes(9).filter((n) => n.voice !== 'arp'));
 });
 
-test('3D Resolution: Screen by default, keeps a choice, ignores anything else', () => {
+test('3D Resolution: 75% by default, keeps a choice, ignores anything else and the old Screen default', () => {
     const store = new Map();
     const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
-    assert.equal(loadRenderScale(storage), 100);
+    storage.setItem('bravely-emerald.render-scale.v1', '100');
+    assert.equal(loadRenderScale(storage), 75);
     saveRenderScale(50, storage);
     assert.equal(loadRenderScale(storage), 50);
-    storage.setItem('bravely-emerald.render-scale.v1', '33');
+    saveRenderScale(100, storage);
     assert.equal(loadRenderScale(storage), 100);
+    storage.setItem('bravely-emerald.render-scale.v2', '33');
+    assert.equal(loadRenderScale(storage), 75);
     assert.equal(renderScaleLabel(100), 'Screen');
     assert.equal(renderScaleLabel(75), '75%');
+});
+
+function audioFrame(value) {
+    return new Float32Array(FRAME_SAMPLES * 2).fill(value);
+}
+
+test('game audio: silence until the cushion is full, then the frames in order', () => {
+    const ring = new AudioRing();
+    const left = new Float32Array(128);
+    const right = new Float32Array(128);
+    for (let i = 1; i < TARGET_FRAMES; i++) {
+        ring.push(audioFrame(i / 10));
+    }
+    ring.render(left, right);
+    assert.equal(left[0], 0);
+    assert.equal(ring.fill, (TARGET_FRAMES - 1) * FRAME_SAMPLES);
+    ring.push(audioFrame(TARGET_FRAMES / 10));
+    ring.render(left, right);
+    assert.ok(Math.abs(left[0] - 0.1) < 1e-6 && Math.abs(right[127] - 0.1) < 1e-6);
+    assert.equal(ring.fill, TARGET_FRAMES * FRAME_SAMPLES - 128);
+});
+
+test('game audio: running dry waits for a new cushion, a full ring drops frames, clear empties it', () => {
+    const ring = new AudioRing();
+    const left = new Float32Array(FRAME_SAMPLES);
+    const right = new Float32Array(FRAME_SAMPLES);
+    for (let i = 0; i < TARGET_FRAMES; i++) {
+        ring.push(audioFrame(0.5));
+    }
+    for (let i = 0; i <= TARGET_FRAMES; i++) {
+        ring.render(left, right);
+    }
+    assert.equal(ring.underruns, 1);
+    assert.equal(left[FRAME_SAMPLES - 1], 0);
+    ring.push(audioFrame(0.5));
+    ring.render(left, right);
+    assert.equal(left[0], 0, 'one frame is not a cushion');
+
+    for (let i = 0; i < MAX_FRAMES + 3; i++) {
+        ring.push(audioFrame(0.5));
+    }
+    assert.ok(ring.fill <= MAX_FRAMES * FRAME_SAMPLES);
+    assert.equal(ring.push(audioFrame(0.5)), false);
+    ring.clear();
+    assert.equal(ring.fill, 0);
+    ring.render(left, right);
+    assert.equal(left[0], 0);
+});
+
+test('game audio: resamples 48 kHz to a 44.1 kHz output without gaps', () => {
+    const ring = new AudioRing(44100);
+    for (let i = 0; i < TARGET_FRAMES + 2; i++) {
+        const frame = new Float32Array(FRAME_SAMPLES * 2);
+        for (let j = 0; j < FRAME_SAMPLES; j++) {
+            frame[j * 2] = frame[j * 2 + 1] = (i * FRAME_SAMPLES + j) / 1e4;
+        }
+        ring.push(frame);
+    }
+    const left = new Float32Array(441);
+    const right = new Float32Array(441);
+    ring.render(left, right);
+    // A ramp stays a ramp: each output sample advances 48000/44100 source samples.
+    const step = 48000 / 44100 / 1e4;
+    for (let i = 1; i < left.length; i++) {
+        assert.ok(Math.abs(left[i] - left[i - 1] - step) < 1e-6, `sample ${i}`);
+    }
+    assert.equal(ring.underruns, 0);
+});
+
+test('Performance Log: a line works out rates and averages from two readings a second apart', () => {
+    const reading = (frames, pictures, runMs, drawMs) => Object.fromEntries(ENGINE_STATS.map((key) => [key, ({
+        gameFrames: frames, pictures, runMs, logicMs: frames * 2, mixMs: frames, drawMs, worstRunMs: 9,
+        worstDrawMs: 31, audioFrames: frames, voxel: 1, lock30: 0, sceneW: 546, sceneH: 310,
+    })[key]]));
+    const page = {
+        refreshes: 60, worstGapMs: 34.2, slowRefreshes: 2, longTasks: 1, longTaskMs: 68,
+        audio: { underruns: 1, dropped: 0, fill: [2400, 4800] }, speed: 1, paused: '', heapMB: 40.4, wasmMB: 512,
+        hidden: false, battery: '80%',
+    };
+    const line = perfLine(7, reading(600, 590, 2400, 5000), reading(660, 640, 2700, 5600), page);
+    assert.equal(line, '  7s | screen 60Hz worst 34ms slow 2 | game 60/s pics 50/s'
+        + ' | run 5.0ms (max 9.0) logic 2.0 mix 1.0 draw 12.0ms (max 31.0) | busy 90%'
+        + ' | 3D on scene 546x310 | snd 60/s | long 1/68ms | audio under +1 drop +0 buf 50-100ms | x1'
+        + ' | js 40MB | wasm 512MB | batt 80%');
+    assert.match(perfLine(1, null, null, { ...page, audio: null, paused: 'sheet' }), /audio sdl \| x1 paused\(sheet\)/);
 });

@@ -1,7 +1,8 @@
 // A fake engine module for the browser tests: it runs the page's preRun on a small heap and records
 // every call the page makes, in globalThis.engineCalls. It has a bump malloc, for the downloaded
 // instruments. Like the HD-2D engine it has a file system
-// with three save slots (one file in Slot 2) and calls the page's quick-save service every frame.
+// with three save slots (one file in Slot 2), calls the page's quick-save service every frame and
+// reports Performance Log totals.
 // Original code for the web build (MIT).
 
 export const FAKE_ENGINE = `
@@ -29,6 +30,7 @@ export default async function createEngine(options) {
         syncfs: (populate, done) => done(null),
     };
     let paused = 0;
+    const started = performance.now();
     setInterval(() => !paused && options.webStateService?.(4096), 16);
     return {
         HEAPU8: module.HEAPU8,
@@ -44,6 +46,11 @@ export default async function createEngine(options) {
         _WebState_Reserve: () => 1,
         _WebState_BeforeRestore: () => {},
         _WebState_AfterRestore: () => calls.restores++,
+        // The Performance Log's totals (WebPerfStat order): a steady 60 frames a second in 3D.
+        _WebPerf_Read: (which) => {
+            const frames = Math.floor((performance.now() - started) * 0.06);
+            return [frames, frames, frames * 4, frames * 2, frames, frames * 6, 9, 12, frames, 1, 0, 544, 310][which];
+        },
     };
 }`;
 

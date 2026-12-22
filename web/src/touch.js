@@ -186,6 +186,14 @@ export class TouchControls {
             root.addEventListener(type, (event) => this.onPointer(event));
         }
         root.addEventListener('contextmenu', (event) => event.preventDefault());
+        // A finger held on a control: Chrome on Android starts a long press (and vibrates for it)
+        // unless the touch itself is cancelled; cancelling the pointer events is not enough. The
+        // controls read pointer events, which still arrive.
+        root.addEventListener('touchstart', (event) => {
+            if (event.cancelable) {
+                event.preventDefault();
+            }
+        }, { passive: false });
         this.portrait.addEventListener('change', () => this.place());
         addEventListener('resize', () => this.place());
 

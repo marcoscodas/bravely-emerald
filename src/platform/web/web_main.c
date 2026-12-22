@@ -162,7 +162,7 @@ bool8 Platform_IsVoxelOverworldActive(void)
 
 void Platform_QueueAudio(float *audioBuffer, u32 bufferSizeBytes)
 {
-    if (sAudioDevice == 0 || audioBuffer == NULL || bufferSizeBytes == 0 || sSpeed != 1.0)
+    if ((sAudioDevice == 0 && !WebAudio_UsesPage()) || audioBuffer == NULL || bufferSizeBytes == 0 || sSpeed != 1.0)
         return; // sped up or slowed down, the music would only stutter
     static float sOut[WEB_MAX_AUDIO_FLOATS];
     static float sPrevIn[2], sPrevOut[2];
@@ -192,6 +192,8 @@ static void OpenAudio(void)
     want.channels = 2;
     want.samples = WEB_AUDIO_BLOCK_SAMPLES;
     cgb_audio_init(want.freq);
+    if (WebAudio_UsesPage())
+        return; // the page plays it from an AudioWorklet (web_audio.h)
     sAudioDevice = SDL_OpenAudioDevice(NULL, 0, &want, NULL, 0);
     if (sAudioDevice != 0)
         SDL_PauseAudioDevice(sAudioDevice, 0);
@@ -230,8 +232,8 @@ EMSCRIPTEN_KEEPALIVE void WebPlatform_SetSpeed(double speed)
         speed = WEB_MAX_SPEED;
     sSpeed = speed;
     sNextFrameMs = 0;
-    if (sAudioDevice != 0 && speed != 1.0)
-        SDL_ClearQueuedAudio(sAudioDevice);
+    if (speed != 1.0)
+        WebAudio_Clear(sAudioDevice);
 }
 
 static void DrainEvents(void)

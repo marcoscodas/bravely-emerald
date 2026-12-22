@@ -864,10 +864,11 @@ static void WantedSize(int *w, int *h)
 
     *w = lvl < 0 ? DECK_BASE_W : kWidth[lvl];
 #ifdef PLATFORM_WEB
+    if (WebPlatform_GetRenderScale() > 0)
     {
-        // In a browser the screen is often smaller than the scene (a phone shows about 730 pixels
-        // across): drawing more pixels than it shows costs the GPU and adds nothing. Then the
-        // page's Resolution setting takes its share of that.
+        // On a phone the screen is smaller than the scene (it shows about 730 pixels across):
+        // drawing more pixels than it shows costs the GPU and adds nothing. Then the page's
+        // Resolution setting takes its share of that. Desktops never set it.
         int winW = 0, winH = 0;
         SDL_GL_GetDrawableSize(DeckVideo_GetWindow(), &winW, &winH);
         const int shown = winH * DECK_BASE_W / DECK_BASE_H < winW ? winH * DECK_BASE_W / DECK_BASE_H : winW;
@@ -879,6 +880,10 @@ static void WantedSize(int *w, int *h)
     }
 #endif
     *h = (((*w * DECK_BASE_H + DECK_BASE_W - 1) / DECK_BASE_W) + 1) & ~1;
+#ifdef PLATFORM_WEB
+    WebPerf_Set(WEB_PERF_SCENE_W, *w);
+    WebPerf_Set(WEB_PERF_SCENE_H, *h);
+#endif
 }
 
 static bool CreateTargets(int w, int h)

@@ -711,6 +711,13 @@ int main(int argc, char **argv)
     cgb_audio_init(want.freq);
     sAudioStream = NULL;
 
+#ifdef PLATFORM_WEB
+    // The page plays the sound from an AudioWorklet when it can (web_audio.h); SDL's output,
+    // which plays from the main thread, is only the fallback.
+    if (WebAudio_UsesPage())
+        sdlAudioDevice = 0;
+    else
+#endif
     sdlAudioDevice = SDL_OpenAudioDevice(NULL, 0, &want, NULL, 0);
     if (sdlAudioDevice == 0)
         SDL_Log("Failed to open audio: %s", SDL_GetError());
@@ -901,7 +908,15 @@ int main(int argc, char **argv)
                 // Where the Deck waits on sFrameReadySem: run the game to its next frame (two
                 // when the 3D view is held at 30 FPS), once for each frame due.
                 for (int32_t tick = ((voxelActive && is30FpsLocked) ? 2 : 1) * webFrames; tick > 0; tick--)
+                {
+                    const double runStart = PerfNowMs();
                     WebFiber_RunGameFrame();
+                    const double runMs = PerfNowMs() - runStart;
+                    WebPerf_Add(WEB_PERF_RUN_MS, runMs);
+                    WebPerf_Max(WEB_PERF_WORST_RUN_MS, runMs);
+                }
+                WebPerf_Set(WEB_PERF_VOXEL, voxelActive);
+                WebPerf_Set(WEB_PERF_LOCK30, voxelActive && is30FpsLocked);
 #endif
                 if (!voxelActive && !SDL_AtomicGet(&isFrameAvailable))
                 {
@@ -968,6 +983,14 @@ int main(int argc, char **argv)
                     sPerfPresents++;
                 }
 
+#ifdef PLATFORM_WEB
+                if (didPresent3D || didPresent2D)
+                {
+                    WebPerf_Add(WEB_PERF_PICTURES, 1);
+                    WebPerf_Add(WEB_PERF_DRAW_MS, PerfNowMs() - sPerfFrameStart);
+                    WebPerf_Max(WEB_PERF_WORST_DRAW_MS, PerfNowMs() - sPerfFrameStart);
+                }
+#endif
                 PerfFrameDone(PerfNowMs() - sPerfFrameStart);
                 VitaPerf_EndFrame(didPresent3D, (voxelActive && is30FpsLocked) ? 30u : 60u);
 #ifdef PLATFORM_WEB
@@ -1183,14 +1206,19 @@ void Platform_ReadFlash(u16 sectorNum, u32 offset, u8 *dest, u32 size)
 
 void Platform_QueueAudio(float *audioBuffer, u32 bufferSizeBytes)
 {
-    if (sdlAudioDevice != 0 && audioBuffer != NULL && bufferSizeBytes > 0)
+#ifdef PLATFORM_WEB
+    const bool audioOpen = sdlAudioDevice != 0 || WebAudio_UsesPage();
+#else
+    const bool audioOpen = sdlAudioDevice != 0;
+#endif
+    if (audioOpen && audioBuffer != NULL && bufferSizeBytes > 0)
     {
 #ifdef PLATFORM_WEB
         // Above 1x the page plays its own Fast Forward music (web/src/fast_music.js); the game's
         // stays out whatever speed the device actually reaches.
         if (sFastForward || speedUp)
         {
-            SDL_ClearQueuedAudio(sdlAudioDevice);
+            WebAudio_Clear(sdlAudioDevice);
             return;
         }
 #endif
@@ -1253,6 +1281,7 @@ void Platform_QueueAudio(float *audioBuffer, u32 bufferSizeBytes)
 
 #ifdef PLATFORM_WEB
         WebAudio_Queue(sdlAudioDevice, sAdjustedAudio, (uint32_t)floatCount);
+        WebPerf_Add(WEB_PERF_AUDIO_FRAMES, 1);
 #else
         if (SDL_QueueAudio(sdlAudioDevice, sAdjustedAudio, floatCount * sizeof(float)) < 0)
             SDL_Log("Failed to queue audio: %s", SDL_GetError());
@@ -1518,6 +1547,9 @@ void VBlankIntrWait(void)
     {
         const double logicMs = PerfNowMs() - sLogicStart;
         sPerfTotal[PERF_LOGIC] += logicMs;
+#ifdef PLATFORM_WEB
+        WebPerf_Add(WEB_PERF_LOGIC_MS, logicMs);
+#endif
         VitaPerf_Core1LogicDone(logicMs);
     }
 
@@ -1536,6 +1568,10 @@ void VBlankIntrWait(void)
         REG_DISPSTAT &= ~INTR_FLAG_VBLANK;
         const double vblankMs = PerfNowMs() - perfVblankStart;
         sPerfTotal[PERF_VBLANK] += vblankMs;
+#ifdef PLATFORM_WEB
+        WebPerf_Add(WEB_PERF_MIX_MS, vblankMs);
+        WebPerf_Add(WEB_PERF_GAME_FRAMES, 1);
+#endif
         VitaPerf_Core1VBlankDone(vblankMs);
     }
 
@@ -1751,7 +1787,11 @@ void SoftReset(u32 resetFlags)
         CloseSaveFile();
         VitaUI_GetSavePath(sSavePath, sizeof(sSavePath));
         ReadSaveFile(sSavePath);
+#ifdef PLATFORM_WEB
+        WebAudio_Clear(sdlAudioDevice);
+#else
         SDL_ClearQueuedAudio(sdlAudioDevice);
+#endif
         longjmp(sGameResetJump, 1);
     }
     VITA_LOG("Soft Reset called. Exiting.\n");

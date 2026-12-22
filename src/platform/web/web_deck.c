@@ -117,9 +117,10 @@ EMSCRIPTEN_KEEPALIVE void WebPlatform_SetSpeed(double speed)
 }
 
 #define WEB_MIN_RENDER_SCALE 25
-static int32_t sRenderScale = 100;
+static int32_t sRenderScale = 0;   // 0 until the page sets it: desktops keep the full scene
 
-/** @brief Sets the 3D scene's resolution as a percentage of the screen's (25..100). */
+/** @brief Sets the 3D scene's resolution as a percentage of the screen's (25..100). The page
+ *  calls it on phones only. */
 EMSCRIPTEN_KEEPALIVE void WebPlatform_SetRenderScale(int32_t percent)
 {
     if (percent < WEB_MIN_RENDER_SCALE)
@@ -132,6 +133,35 @@ EMSCRIPTEN_KEEPALIVE void WebPlatform_SetRenderScale(int32_t percent)
 int32_t WebPlatform_GetRenderScale(void)
 {
     return sRenderScale;
+}
+
+static double sWebPerf[WEB_PERF_COUNT];
+
+void WebPerf_Add(WebPerfStat stat, double value)
+{
+    sWebPerf[stat] += value;
+}
+
+void WebPerf_Set(WebPerfStat stat, double value)
+{
+    sWebPerf[stat] = value;
+}
+
+void WebPerf_Max(WebPerfStat stat, double value)
+{
+    if (value > sWebPerf[stat])
+        sWebPerf[stat] = value;
+}
+
+/** @brief One of the Performance Log's totals (WebPerfStat); a worst-time one starts over. */
+EMSCRIPTEN_KEEPALIVE double WebPerf_Read(int32_t which)
+{
+    if (which < 0 || which >= WEB_PERF_COUNT)
+        return 0;
+    const double value = sWebPerf[which];
+    if (which == WEB_PERF_WORST_RUN_MS || which == WEB_PERF_WORST_DRAW_MS)
+        sWebPerf[which] = 0;
+    return value;
 }
 
 bool WebPlatform_IsPaused(void)

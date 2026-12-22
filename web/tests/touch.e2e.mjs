@@ -157,6 +157,25 @@ test('a finger held on the game opens no context menu, and a touch between the c
     expect(prevented).toBe(true);
 });
 
+test('a finger held on a control starts no long press (Android vibrates for one), and the control still works', async ({ page }) => {
+    await page.setViewportSize({ width: 915, height: 412 });
+    await page.evaluate(() => {
+        globalThis.touchPrevented = [];
+        // Last in the bubbling path, so it sees what the page's own listeners decided.
+        addEventListener('touchstart', (event) => globalThis.touchPrevented.push(event.defaultPrevented), { passive: true });
+        // The controls move to the landscape layout on the next frames.
+        return new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    });
+    const touch = await fingers(page);
+    const [x, y] = await centre(page, 'A');
+    await touch.start([[1, x, y]]);
+    await page.waitForTimeout(800);
+    expect((await lastCall(page, 'buttons')) & A).toBe(A);
+    await touch.end();
+    expect(await page.evaluate(() => globalThis.touchPrevented)).toEqual([true]);
+    await expect.poll(async () => (await lastCall(page, 'buttons')) & A).toBe(0);
+});
+
 test('a switch hides the Fast Forward button, and the choice stays after a reload', async ({ page }) => {
     const fast = page.locator('[data-control="FAST"]');
     await expect(fast).toBeVisible();

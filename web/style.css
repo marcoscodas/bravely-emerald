@@ -442,6 +442,21 @@ progress::-moz-progress-bar { background: var(--accent); }
 .binding { color: var(--label-2); }
 
 .group-note { margin: 0 16px; }
+
+/* The Performance Log's last minute: raw lines, scrolled sideways rather than wrapped. */
+.perf-text {
+    margin: 8px 0 0;
+    padding: 10px 12px;
+    max-height: 40vh;
+    overflow: auto;
+    background: var(--bg-cell);
+    border-radius: var(--radius-md);
+    color: var(--label);
+    font: 0.6875rem/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    white-space: pre;
+    -webkit-user-select: text;
+    user-select: text;
+}
 .group-note[data-state="error"] { color: var(--red-text); }
 
 /* A saved game or quick-save slot: its name and date, then its actions. */

@@ -141,13 +141,26 @@ game pauses while the sheet is open or the tab is hidden.
   browser's address bar.
 - **Graphics (HD-2D, phones).** The 3D scene is never drawn with more pixels than the screen shows
   (a phone shows about 730 across, where the scene would be 1120 or more); the page's 3D Resolution
-  (Screen, 75%, 50%) takes a share of that for a smoother game and a softer picture. The UI keeps
+  (Screen, 75%, 50%; 75% by default) takes a share of that for a smoother game and a softer picture. The UI keeps
   the screen's resolution (`deck_post.c`, `WebPlatform_SetRenderScale`). The game's own Effects
-  Preset (World, Effects) lowers the effects.
-- **Sound.** The browser plays the game's audio queue from the main thread, the same one that runs
-  and draws the game, so a slow frame on a phone could run it dry and click. The queue keeps a
-  cushion of about five frames, taken in 2048-sample blocks, and at 1x the frame clock leans up to
-  1% faster or slower to hold it, as the native builds do (`src/platform/web/web_audio.c`).
+  Preset (World, Effects) lowers the effects. A computer draws the full scene; none of this applies.
+- **Sound.** The game's sound plays from an AudioWorklet, on the browser's audio thread
+  (`src/game_audio.js`, `src/game_audio_worklet.js`, `src/audio_ring.js`): the main thread, which
+  runs and draws the game, only hands over each frame, so a slow frame on a phone no longer reaches
+  the speakers as a stutter. The ring keeps a cushion of about five frames and resamples to the
+  output's rate when the browser can't open it at 48 kHz; at 1x the frame clock leans up to 1%
+  faster or slower to hold the cushion, as the native builds do (`src/platform/web/web_audio.c`).
+  A browser without AudioWorklet gets SDL's output, which plays from the main thread.
+- **3D frame rate.** In the browser the HD-2D view targets 60 frames a second (World, Renderer,
+  Target Framerate), where the handheld builds start at 30.
+- **Performance Log.** A switch in Settings records one line a second and keeps the last minute;
+  Copy Last Minute puts it on the clipboard, with a header (browser, cores, GPU, screen, canvas,
+  audio output and its latency, build and settings), to paste into a bug report from a phone. Each
+  line has the display refresh rate and its worst gap, the game frames and pictures a second, the
+  milliseconds of game logic, sound mixing and drawing (with the worst of each), the main thread's
+  busy share, the 3D scene's size, long tasks, audio underruns, dropped frames and cushion, speed,
+  pause, memory and battery (`src/perf_log.js`; the engine's totals come from `WebPerf_Read` in the
+  HD-2D build). Nothing is sent anywhere.
 - **Saved games.** Lists the game's save files with their dates (three slots in the HD-2D build, one
   in the 2D build), downloads one as a `.sav`, and imports a `.sav` from another emulator: the file
   must be 128 KB with a signed save sector, the page asks before it replaces a slot, writes it through

@@ -18,6 +18,8 @@ import {
 } from './quick_state.js';
 import { QuickMenu } from './quick_menu.js';
 import { FastMusic } from './fast_music.js';
+import { GameAudio } from './game_audio.js';
+import { bindPerfLog, PerfLog } from './perf_log.js';
 import { loadRenderScale, saveRenderScale } from './render_scale.js';
 import {
     applySamples, clearSamples, downloadSamples, hasAll, musicChoice, offeredSamples, setMusicChoice,
@@ -437,7 +439,20 @@ async function startGame(pack, { tableId, engine: engineUrl, table }, notice = n
     wake();
     input.start();
     ui.canvas.focus();
+    // The game's sound plays from an AudioWorklet; without one the engine uses SDL's output.
+    let gameAudio = new GameAudio();
+    try {
+        await gameAudio.open();
+        for (const type of ['pointerdown', 'keydown']) {
+            addEventListener(type, () => gameAudio.resume(), { capture: true });
+        }
+        gameAudio.resume();
+    } catch {
+        gameAudio.context?.close().catch(() => {});
+        gameAudio = undefined;
+    }
     engine = await createEngine({
+        gameAudio,
         canvas: ui.canvas,
         // Files the engine fetches next to itself (the 3D build's pokeemerald.data), found from
         // the engine's folder rather than the page's.
@@ -465,9 +480,22 @@ async function startGame(pack, { tableId, engine: engineUrl, table }, notice = n
         toast(notice);
     }
     engine._WebPlatform_SetPaused(paused.size > 0 ? 1 : 0);
-    engine._WebPlatform_SetRenderScale?.(renderScale);
+    if (isMobile()) {
+        engine._WebPlatform_SetRenderScale?.(renderScale);
+    }
     engine._WebInput_SetButtons(Math.max(input.mask, 0));
     applySpeed();
+    bindPerfLog(new PerfLog({
+        engine: () => engine,
+        gameAudio: () => gameAudio,
+        state: () => ({ speed: currentSpeed(speeds, fastHeld), paused: [...paused].join(',') }),
+        about: () => ({
+            build: `${engineUrl} (engine ${table.engine_sha1?.slice(0, 12) ?? '?'}, ROM ${pack.romCode})`,
+            settings: `speed ${speeds.game}x, fast ${speeds.fast}x | 3D resolution`
+                + ` ${isMobile() ? `${renderScale}%` : 'full (computer)'} | touch controls`
+                + ` ${touch?.visible ? 'on' : 'off'} | instruments ${samplesPending || stored.size ? 'downloaded' : 'ROM'}`,
+        }),
+    }));
 }
 
 function watchPicker(builds) {

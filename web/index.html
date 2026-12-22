@@ -147,6 +147,20 @@
         pokeemerald-multiplatform project on GitHub.</p>
     </section>
 
+    <section class="group" aria-labelledby="perf-title">
+      <h3 id="perf-title" class="group-title">Performance Log</h3>
+      <div class="list">
+        <label class="list-row">
+          <span>Record Performance</span>
+          <input id="perf-enabled" class="switch" type="checkbox" role="switch">
+        </label>
+        <button id="perf-copy" class="list-row list-row--action" type="button" hidden>Copy Last Minute</button>
+      </div>
+      <pre id="perf-text" class="perf-text" hidden></pre>
+      <p id="perf-note" class="note group-note">Writes one line a second about the frame rate, the sound and
+        memory, and keeps the last minute, to paste into a bug report. Nothing leaves this device.</p>
+    </section>
+
     <div class="list">
       <button id="remove-files" class="list-row list-row--destructive" type="button">Remove Game Files</button>
     </div>
