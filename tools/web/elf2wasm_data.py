@@ -202,8 +202,13 @@ def read_elf(data: bytes) -> tuple[list[Section], list[Symbol], dict[int, list[t
     return sections, symbols, relocs
 
 
-MARKER = b"\xb7\xe3\x0d\x1e"  # tools/web/hollow.py MAGIC
 MARKER_SIZE = 8
+
+
+def marker(seed: str, ident: int) -> bytes:
+    """As tools/web/hollow.py marker: a hole's marker, different in every byte for each build."""
+    magic = {"a": b"\xb7\xe3\x0d\x1e", "b": b"\x48\x1c\xf2\xe1"}[seed]
+    return magic + struct.pack("<I", ident ^ {"a": 0, "b": 0xFFFFFFFF}[seed])
 
 
 def filler(seed: str, ident: int, size: int) -> bytes:
@@ -236,7 +241,7 @@ def hollow_section(body: bytes, rels, key: str, labels: list[tuple[str, int]], s
         out[offset:offset + 4] = body[offset:offset + 4]  # the addend wasm-ld adds to the target
     hole = {"id": ident, "size": len(body), "source": key, "data": body.hex(), "runs": runs}
     if marker_at is not None:
-        out[marker_at:marker_at + MARKER_SIZE] = MARKER + struct.pack("<I", ident)
+        out[marker_at:marker_at + MARKER_SIZE] = marker(seed, ident)
         hole["marker_at"] = marker_at
     elif labels:
         hole["symbol"], hole["symbol_at"] = labels[0]

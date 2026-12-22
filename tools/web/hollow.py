@@ -6,7 +6,8 @@ songs made from the .mid files) is also in the ROM, byte for byte, because the d
 rebuilds the original ROM. So the engine is compiled with each of those byte ranges replaced by a
 hole of the same size, and the browser fills the holes from the player's own ROM at start-up.
 
-Each hole starts with an 8-byte marker (MAGIC + the hole's id); holes too small for a marker carry
+Each hole starts with an 8-byte marker (the build's MAGIC + the hole's id, masked per build);
+holes too small for a marker carry
 a symbol instead and are found in the link map. A hole's id comes from the bytes it stands for, so
 equal data gives equal holes. The steps:
 
@@ -37,7 +38,11 @@ import re
 import struct
 import sys
 
-MAGIC = b"\xb7\xe3\x0d\x1e"
+# Each build marks its holes differently, in every byte, so a marker byte that the compiler copies
+# into the code (as it did with the first letter of a Spanish text) makes the two builds' code
+# differ, and `table` refuses the engine instead of shipping that byte.
+MAGIC = {"a": b"\xb7\xe3\x0d\x1e", "b": b"\x48\x1c\xf2\xe1"}
+ID_MASK = {"a": 0, "b": 0xFFFFFFFF}
 MARKER_SIZE = 8
 TABLE_FORMAT = 1
 ROM_SIZE = 16 * 1024 * 1024
@@ -82,7 +87,12 @@ def hole_bytes(ident: int, size: int, seed: str) -> bytes:
     """What the engine holds in place of the data while it is built: the marker, then filler."""
     if size < MARKER_SIZE:
         return filler(seed, ident, size)
-    return MAGIC + struct.pack("<I", ident) + filler(seed, ident, size - MARKER_SIZE)
+    return marker(seed, ident) + filler(seed, ident, size - MARKER_SIZE)
+
+
+def marker(seed: str, ident: int) -> bytes:
+    """A hole's marker in build SEED: that build's MAGIC, then the id masked with its ID_MASK."""
+    return MAGIC[seed] + struct.pack("<I", ident ^ ID_MASK[seed])
 
 
 def write_holes(path: str, holes: list[dict]) -> None:
@@ -504,18 +514,18 @@ def first_moved_symbol(hollow_map: str, full_map: str) -> str:
     return f"first data symbol that moved: {name} ({address:#x} with the data, {hollow[name]:#x} with holes)"
 
 
-def locate(wasm: bytes, map_text: str, holes: dict, by_symbol: dict) -> list[tuple[int, dict]]:
-    """Where each hole landed: markers in the data segments, symbols in the link map."""
+def locate(wasm: bytes, map_text: str, holes: dict, by_symbol: dict, seed: str) -> list[tuple[int, dict]]:
+    """Where each hole landed in build SEED: markers in the data segments, symbols in the link map."""
     placed = []
     for address, start, length in data_segments(wasm):
         payload = wasm[start:start + length]
-        at = payload.find(MAGIC)
+        at = payload.find(MAGIC[seed])
         while at >= 0:
             if at + MARKER_SIZE <= length:
-                ident, = struct.unpack_from("<I", payload, at + 4)
+                ident = struct.unpack_from("<I", payload, at + 4)[0] ^ ID_MASK[seed]
                 if ident in holes:
                     placed.append((address + at - holes[ident].get("marker_at", 0), holes[ident]))
-            at = payload.find(MAGIC, at + 1)
+            at = payload.find(MAGIC[seed], at + 1)
     symbols = map_symbols(map_text)
     for name, hole in by_symbol.items():
         if name in symbols:
@@ -572,8 +582,8 @@ def build_table(a_path, a_map, b_path, b_map, rom_path, holes_dir, out_wasm, out
         sys.exit("the engine's code depends on what its holes hold: "
                  + first_moved_symbol(b_map_text, a_map_text)
                  + "; if none moved, the compiler folded a hole's contents into the code")
-    placed = locate(bytes(a), a_map_text, holes, by_symbol)
-    if [p for p, _ in placed] != [p for p, _ in locate(bytes(b), b_map_text, holes, by_symbol)]:
+    placed = locate(bytes(a), a_map_text, holes, by_symbol, "a")
+    if [p for p, _ in placed] != [p for p, _ in locate(bytes(b), b_map_text, holes, by_symbol, "b")]:
         sys.exit("the holes lie in different places in the two builds")
     placed = sorted(placed + locate_patterns(memory_image(bytes(a)), memory_image(bytes(b)), patterns),
                     key=lambda p: p[0])

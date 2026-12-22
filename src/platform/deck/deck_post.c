@@ -47,7 +47,13 @@ static const float kAoDirs[3] = { 2.0f, 3.0f, 3.0f };
 static const float kAoSteps[3] = { 4.0f, 5.0f, 6.0f };
 // (thickness default 0.60 in sAoThick) samples further than this in view depth from the pixel do not occlude; samples further than this in view depth from the pixel do not occlude (thin cutouts: crowns, grass, signs)
 // (intensity default 1.0 in sAoInt, power 2.6, radius x1.5: the stronger look) final ao = mix(1, ao, intensity)
-static float sAoRadMul = 1.5f, sAoThick = 1.60f, sAoInt = 1.0f, sAoPow = 2.6f; // debug aids: env DECK_AO_RADIUS (multiplier), DECK_AO_THICK, DECK_AO_INTENSITY, DECK_AO_POW (read once in DeckPost_Init)
+#ifdef PLATFORM_WEB
+// Web: the thickness at its documented default. At 1.60 a thin object in front of a wall (a tap, a
+// shelf edge, a card) still occluded the wall behind it, and left a dark cloud there.
+static float sAoRadMul = 1.5f, sAoThick = 0.60f, sAoInt = 1.0f, sAoPow = 2.6f;
+#else
+static float sAoRadMul = 1.5f, sAoThick = 1.60f, sAoInt = 1.0f, sAoPow = 2.6f;
+#endif // debug aids: env DECK_AO_RADIUS (multiplier), DECK_AO_THICK, DECK_AO_INTENSITY, DECK_AO_POW (read once in DeckPost_Init)
 static int sAoDirsOv = 0, sAoStepsOv = 0, sAoBlurOv = -1;        // env DECK_AO_DIRS (1..3), DECK_AO_STEPS (1..6), DECK_AO_BLUR (0 = none, 1 = H+V)
 static const float kAoFadeStart = 30.0f, kAoFadeEnd = 55.0f; // the effect fades to nothing with view distance (zFar 62)
 // Cloud shadows (voxel_clouds) by level: darkest multiply at full daylight (notes in docs/deck_notes_parts/clouds.md).
@@ -857,6 +863,12 @@ void DeckPost_Shutdown(void)
 #endif
 
 // Scene width by voxel_res: OFF and LOW 960, MEDIUM 1120, HIGH 1280 (AUTO follows voxel_quality); height keeps 960:544, even.
+#ifdef PLATFORM_WEB
+// Whether the scene being drawn is a room outside battle: small and cheap to draw, so on a phone it
+// gets the full resolution the screen shows, whatever the page's 3D Resolution setting.
+static bool sWebIndoorScene;
+#endif
+
 static void WantedSize(int *w, int *h)
 {
     static const int kWidth[3] = { 960, 1120, 1280 };
@@ -874,7 +886,8 @@ static void WantedSize(int *w, int *h)
         const int shown = winH * DECK_BASE_W / DECK_BASE_H < winW ? winH * DECK_BASE_W / DECK_BASE_H : winW;
         if (shown > 0 && shown < *w)
             *w = shown;
-        *w = (*w * WebPlatform_GetRenderScale() / 100) & ~1;
+        const int scale = sWebIndoorScene ? 100 : WebPlatform_GetRenderScale();
+        *w = (*w * scale / 100) & ~1;
         if (*w < WEB_MIN_SCENE_W)
             *w = WEB_MIN_SCENE_W;
     }
@@ -1031,6 +1044,9 @@ bool DeckPost_WantScene(int renderW, int renderH, bool indoor, bool battle)
         sSizeWarned = true;
         return false;
     }
+#ifdef PLATFORM_WEB
+    sWebIndoorScene = indoor && !battle;
+#endif
     ApplyWantedSize();
     if (!sReady)
         return false;

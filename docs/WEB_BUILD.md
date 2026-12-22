@@ -30,7 +30,9 @@ Two details make the holes safe:
 - **The build checks it.** The engine is built twice, with two different pseudo-random fillers in the
   holes. `hollow.py table` stops unless both builds have the same code and the same memory outside
   the holes. Random fillers rather than zeros keep the compiler from treating holes as a special
-  case.
+  case. The markers differ between the two builds too, in every byte: a marker byte that the
+  compiler copies into the code (it once copied the first letter of the Spanish wild prefix, so a
+  currency sign showed where the space goes) makes the code differ, and the build stops.
 
 The downloaded instrument samples are partly re-recorded at a higher rate, so they are not in the ROM.
 The web engine plays the ROM's own samples instead: `hollow.py rom-samples` finds each one where the
@@ -126,13 +128,18 @@ game pauses while the sheet is open or the tab is hidden.
   follows its frames). Above 1.5x it stops, and the page plays a short original piece instead,
   synthesized with Web Audio in `web/src/fast_music.js`, that fades in and out with the speed. The engine runs frames back to back when they are due and shows the latest one per display
   refresh (`WebPlatform_SetSpeed`); a phone four times slower than a laptop still reaches about 9x.
+- **Play/Pause.** The toolbar's middle button pauses and resumes. Five quick taps (under 450 ms
+  apart) latch Fast Forward until the next tap, which goes back to normal speed
+  (`web/src/play_button.js`).
+- **Screen on.** In full screen the page holds a Screen Wake Lock, so the phone does not dim; after
+  five minutes with nothing pressed it lets go and the phone sleeps as usual (`web/src/screen_awake.js`).
 - **Keyboard and controller.** Maps the ten GBA buttons and Fast Forward. A key already in use swaps
   places, so no key drives two buttons. Default keys: arrows, Z = A, X = B, Return = Start,
   Backspace = Select, A = L, S = R, Space = Fast Forward; on a controller, the standard layout plus
   the left stick, and the right trigger for Fast Forward.
 - **Touch.** On phones and tablets the page shows a D-pad, the GBA buttons and Fast Forward over the
   game (`src/touch.js`); several fingers work at once and a finger can slide between buttons. The
-  D-pad works like the floating joysticks of mobile games: the finger that lands on it holds it until
+  D-pad (196 px, lower and nearer the middle than before) works like the floating joysticks of mobile games: the finger that lands on it holds it until
   it lifts, even outside the circle, and its centre follows a finger that slides away, so turning
   back takes a short slide. A knob shows where the finger is. Edit
   Layout lets the player drag them and set their size, with one layout for portrait and one for
@@ -145,7 +152,11 @@ game pauses while the sheet is open or the tab is hidden.
   browser's address bar.
 - **Graphics (HD-2D, phones).** The 3D scene is never drawn with more pixels than the screen shows
   (a phone shows about 730 across, where the scene would be 1120 or more); the page's 3D Resolution
-  (Screen, 75%, 50%; 75% by default) takes a share of that for a smoother game and a softer picture. The UI keeps
+  (Screen, 75%, 50%; 75% by default) takes a share of that for a smoother game and a softer picture.
+  Rooms outside battle are small and cheap to draw, so they always get the full share the screen
+  shows; the setting applies outdoors and in battle. Ambient occlusion keeps its documented
+  thickness (0.60) on web, so a thin object in front of a wall, such as a tap, no longer leaves a dark
+  cloud on the wall. The UI keeps
   the screen's resolution (`deck_post.c`, `WebPlatform_SetRenderScale`). The game's own Effects
   Preset (World, Effects) lowers the effects. A computer draws the full scene; none of this applies.
 - **Sound.** The game's sound plays from an AudioWorklet, on the browser's audio thread
@@ -227,6 +238,12 @@ The tests use a synthetic 16 MB file with a made-up header and made-up blobs, an
 modules, never a real ROM.
 
 ## Deploying
+
+The page also carries what search engines and link previews read: a description, a canonical URL,
+Open Graph and Twitter tags, JSON-LD (`WebApplication`), `robots.txt`, `sitemap.xml`, and
+`site.webmanifest` (installable, full screen), with the emerald icon `web/favicon.svg` (original art).
+A project site lives under `/bravely-emerald/`, where crawlers do not read `robots.txt`; the sitemap
+counts once it is submitted in Search Console.
 
 `.github/workflows/web.yml` runs the tests on every change to `web/` or `tools/web/`. The deploy to
 GitHub Pages is manual (Actions → Web → Run workflow) and needs Pages set to "GitHub Actions" in the

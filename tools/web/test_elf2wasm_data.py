@@ -11,6 +11,7 @@ import tempfile
 import unittest
 
 import elf2wasm_data as conv
+import hollow
 
 SOURCE = """
     .section .rodata
@@ -88,11 +89,13 @@ class HollowSongTest(unittest.TestCase):
         out, hole = conv.hollow_section(self.BODY, self.RELS, "song:x.s:1", [], "a")
         self.assertEqual(hole["runs"], [[0, 16], [20, 20]])
         self.assertEqual(hole["marker_at"], 0)
-        self.assertEqual(out[:4], conv.MARKER)
+        self.assertEqual(out[:8], conv.marker("a", hole["id"]))
         self.assertEqual(out[16:20], self.BODY[16:20])  # the pointer's addend stays for wasm-ld
         self.assertNotIn(self.BODY[20:36], out)
         other, _ = conv.hollow_section(self.BODY, self.RELS, "song:x.s:1", [], "b")
-        self.assertEqual(other[:8], out[:8])
+        # The two builds' markers differ in every byte, so a marker copied into code is caught.
+        self.assertTrue(all(x != y for x, y in zip(other[:8], out[:8])))
+        self.assertEqual(conv.marker("b", hole["id"]), hollow.marker("b", hole["id"]))
         self.assertNotEqual(other[20:], out[20:])
 
     def test_a_song_too_short_for_a_marker_is_found_by_its_label(self):

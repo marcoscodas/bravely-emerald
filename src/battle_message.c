@@ -2312,16 +2312,13 @@ static const u8 *TryGetStatusString(u8 *src)
         end = toCpy;                                                     \
         if (GetBattlerSide(battler) != B_SIDE_PLAYER)                    \
         {                                                                \
-            if (gBattleTypeFlags & BATTLE_TYPE_TRAINER)                  \
-                toCpy = sText_FoePkmnPrefix;                             \
-            else                                                         \
-                toCpy = sText_WildPkmnPrefix;                            \
-            while (*toCpy != EOS)                                        \
-            {                                                            \
-                dst[dstID] = *toCpy;                                     \
-                dstID++;                                                 \
-                toCpy++;                                                 \
-            }                                                            \
+            /* Copied by StringCopy, not inline: the web build fills the  \
+             * prefix from the player's ROM at start-up, and an inline    \
+             * loop let the compiler fold its first letter into the code.  \
+             */                                                          \
+            dstID = StringCopy(&dst[dstID],                              \
+                (gBattleTypeFlags & BATTLE_TYPE_TRAINER)                 \
+                    ? sText_FoePkmnPrefix : sText_WildPkmnPrefix) - dst; \
         }                                                                \
         toCpy = end;                                                     \
     }

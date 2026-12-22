@@ -198,7 +198,7 @@ class OfferSamples(Workdir):
 class Table(Workdir):
     """Two builds of a made-up engine, with the holes holding fillers a and b."""
 
-    def make(self, code_b=b"same", outside_b=b"\1" * 64):
+    def make(self, code_b=b"same", outside_b=b"\1" * 64, code_a=b"same"):
         blob = bytes((i * 7 + 3) & 0xFF for i in range(300))
         song = bytes((i * 13 + 1) & 0xFF for i in range(40))
         pathlib.Path("g.bin").write_bytes(blob)
@@ -236,7 +236,7 @@ class Table(Workdir):
             return wasm_module([(0x1000, outside + hollow.hole_bytes(holes[0]["id"], 300, seed)),
                                 (0x2000, bytes(song_body)), (0x3000, text)], code)
 
-        pathlib.Path("a.wasm").write_bytes(build("a", b"same", b"\1" * 64))
+        pathlib.Path("a.wasm").write_bytes(build("a", code_a, b"\1" * 64))
         pathlib.Path("b.wasm").write_bytes(build("b", code_b, outside_b))
         pathlib.Path("rom.gba").write_bytes(rom)
         pathlib.Path("link.map").write_text("")
@@ -263,7 +263,7 @@ class Table(Workdir):
             "mem:3012": (0x300000, 10),
         })
         out = pathlib.Path("out.wasm").read_bytes()
-        self.assertNotIn(hollow.MAGIC, out)
+        self.assertNotIn(hollow.MAGIC["a"], out)
         self.assertNotIn(blob[:32], out)
         image = hollow.memory_image(out)
         self.assertEqual(image[0x1040:0x1040 + 300], bytes(300))
@@ -272,6 +272,14 @@ class Table(Workdir):
 
     def test_refuses_when_the_code_depends_on_the_holes(self):
         self.make(code_b=b"folded 7")
+        result = self.run_table()
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("code depends", result.stderr)
+
+    def test_refuses_when_the_code_holds_a_byte_of_a_marker(self):
+        # The compiler copied the first byte of a text's marker into the code (the "salvaje" bug:
+        # the Spanish wild prefix showed the marker's first byte, a currency sign, for its space).
+        self.make(code_a=b"same" + hollow.MAGIC["a"][:1], code_b=b"same" + hollow.MAGIC["b"][:1])
         result = self.run_table()
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("code depends", result.stderr)
