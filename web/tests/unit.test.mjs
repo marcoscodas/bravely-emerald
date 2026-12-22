@@ -14,6 +14,7 @@ import {
 import { controlsVisible, DEFAULT_LAYOUT, dpadMask, followCentre, isMobile, loadLayout, saveLayout } from '../src/touch.js';
 import { loadRenderScale, renderScaleLabel, saveRenderScale } from '../src/render_scale.js';
 import { isZip, romFromZip } from '../src/rom_zip.js';
+import { canvasRendering } from '../src/canvas_scaling.js';
 import { checkSaveFile, listSaves, SAVE_SIZE, saveSlots } from '../src/saves.js';
 import {
     hotkeyAction, parseSlotFile, quickSaveEnabled, setQuickSaveEnabled, slotFile, StateBridge,
@@ -632,4 +633,14 @@ test('screen wake lock: held in full screen, let go after five minutes without i
     await settle();
     assert.equal(held[1].released, true, 'left full screen: let go');
     clearTimeout(awake.timer);
+});
+
+test('the canvas is pixelated only at a whole scale', () => {
+    assert.equal(canvasRendering(727, 727, 1), 'pixelated');
+    assert.equal(canvasRendering(960, 960, 2), 'pixelated');
+    assert.equal(canvasRendering(1280, 640, 1), 'pixelated');
+    assert.equal(canvasRendering(727, 727, 2.625), 'auto', 'phone: rows of 2 and 3 screen pixels');
+    assert.equal(canvasRendering(1280, 960, 1), 'auto');
+    assert.equal(canvasRendering(480, 960, 1), 'auto', 'shrunk: smooth');
+    assert.equal(canvasRendering(0, 960, 1), 'pixelated', 'not laid out yet');
 });

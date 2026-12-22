@@ -135,6 +135,9 @@ game pauses while the sheet is open or the tab is hidden.
   (`web/src/play_button.js`).
 - **Screen on.** In full screen the page holds a Screen Wake Lock, so the phone does not dim; after
   five minutes with nothing pressed it lets go and the phone sleeps as usual (`web/src/screen_awake.js`).
+- **Scaling.** The browser scales the canvas pixel for pixel only when each canvas pixel covers a
+  whole number of screen pixels; at a ratio such as 2.625 (a common phone) rows of 2 and 3 pixels
+  would show as lines, so it scales smoothly instead (`web/src/canvas_scaling.js`).
 - **Keyboard and controller.** Maps the ten GBA buttons and Fast Forward. A key already in use swaps
   places, so no key drives two buttons. Default keys: arrows, Z = A, X = B, Return = Start,
   Backspace = Select, A = L, S = R, Space = Fast Forward; on a controller, the standard layout plus

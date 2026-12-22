@@ -20,6 +20,7 @@ import { QuickMenu } from './quick_menu.js';
 import { FastMusic } from './fast_music.js';
 import { PlayButton } from './play_button.js';
 import { ScreenAwake } from './screen_awake.js';
+import { bindCanvasScaling } from './canvas_scaling.js';
 import { GameAudio } from './game_audio.js';
 import { bindPerfLog, PerfLog } from './perf_log.js';
 import { fetchFollowerTexts, followerLanguage, installFollowerTexts } from './follower_texts.js';
@@ -532,6 +533,7 @@ async function startGame(pack, { tableId, engine: engineUrl, table }, notice = n
     });
     bridge.attach(engine);
     fitGameAspect(engine);
+    bindCanvasScaling(ui.canvas);
     if (notice) {
         toast(notice);
     }
