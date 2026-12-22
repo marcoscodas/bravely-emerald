@@ -156,9 +156,9 @@ game pauses while the sheet is open or the tab is hidden.
   (a phone shows about 730 across, where the scene would be 1120 or more); the page's 3D Resolution
   (Screen, 75%, 50%; 75% by default) takes a share of that for a smoother game and a softer picture.
   Rooms outside battle are small and cheap to draw, so they always get the full share the screen
-  shows; the setting applies outdoors and in battle. Ambient occlusion keeps its documented
-  thickness (0.60) on web, so a thin object in front of a wall, such as a tap, no longer leaves a dark
-  cloud on the wall. The UI keeps
+  shows; the setting applies outdoors and in battle. Rooms also skip ambient occlusion: furniture
+  against a flat wall left dark halos on the wall (behind a tap, along a counter) that moved with the
+  camera. Outdoors it stays. The UI keeps
   the screen's resolution (`deck_post.c`, `WebPlatform_SetRenderScale`). The game's own Effects
   Preset (World, Effects) lowers the effects. A computer draws the full scene; none of this applies.
 - **Sound.** The game's sound plays from an AudioWorklet, on the browser's audio thread

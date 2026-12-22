@@ -47,13 +47,7 @@ static const float kAoDirs[3] = { 2.0f, 3.0f, 3.0f };
 static const float kAoSteps[3] = { 4.0f, 5.0f, 6.0f };
 // (thickness default 0.60 in sAoThick) samples further than this in view depth from the pixel do not occlude; samples further than this in view depth from the pixel do not occlude (thin cutouts: crowns, grass, signs)
 // (intensity default 1.0 in sAoInt, power 2.6, radius x1.5: the stronger look) final ao = mix(1, ao, intensity)
-#ifdef PLATFORM_WEB
-// Web: the thickness at its documented default. At 1.60 a thin object in front of a wall (a tap, a
-// shelf edge, a card) still occluded the wall behind it, and left a dark cloud there.
-static float sAoRadMul = 1.5f, sAoThick = 0.60f, sAoInt = 1.0f, sAoPow = 2.6f;
-#else
-static float sAoRadMul = 1.5f, sAoThick = 1.60f, sAoInt = 1.0f, sAoPow = 2.6f;
-#endif // debug aids: env DECK_AO_RADIUS (multiplier), DECK_AO_THICK, DECK_AO_INTENSITY, DECK_AO_POW (read once in DeckPost_Init)
+static float sAoRadMul = 1.5f, sAoThick = 1.60f, sAoInt = 1.0f, sAoPow = 2.6f; // debug aids: env DECK_AO_RADIUS (multiplier), DECK_AO_THICK, DECK_AO_INTENSITY, DECK_AO_POW (read once in DeckPost_Init)
 static int sAoDirsOv = 0, sAoStepsOv = 0, sAoBlurOv = -1;        // env DECK_AO_DIRS (1..3), DECK_AO_STEPS (1..6), DECK_AO_BLUR (0 = none, 1 = H+V)
 static const float kAoFadeStart = 30.0f, kAoFadeEnd = 55.0f; // the effect fades to nothing with view distance (zFar 62)
 // Cloud shadows (voxel_clouds) by level: darkest multiply at full daylight (notes in docs/deck_notes_parts/clouds.md).
@@ -1231,7 +1225,14 @@ void DeckPost_Run(const DeckPostFrame *in)
     const bool doBlur = cfg.blur && !in->indoor && !doTilt;
     const bool doClouds = cfg.clouds && sTiltOk && in->haveInvVP && !in->indoor && keep > 0.01f && (in->cloudAmount > 0.01f || sCloudDbg);
     const float winRays = (sTiltOk && !in->indoor && !in->battle && keep > 0.01f) ? (sWinRaysDbg ? 1.0f : Clamp01(in->winRaysAmount * 0.85f) * keep) * sWinRaysStr : 0.0f;
-    const bool doAo = cfg.ao &&AoUsable() && in->tanHalfFov > 0.0f && keep > 0.01f;
+    bool doAo = cfg.ao &&AoUsable() && in->tanHalfFov > 0.0f && keep > 0.01f;
+#ifdef PLATFORM_WEB
+    // Web: no ambient occlusion in rooms. Furniture against a flat wall left dark halos on the wall
+    // (behind a tap, along a counter) that moved with the camera; a smaller radius or thickness
+    // only thinned them into lines. Outdoors it stays as it is. Skipping it also saves the GPU work.
+    if (in->indoor)
+        doAo = false;
+#endif
     const DeckSunResolve *const sun = (cfg.sun && sSunOk && in->sun != NULL && in->sun->active) ? in->sun : NULL;
     float shadow[3], high[3];
     static int sAoDbg = -1; // debug aid: env DECK_AO_DEBUG=1 shows the raw occlusion as grey (screenshots)
