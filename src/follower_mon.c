@@ -189,6 +189,9 @@ static struct
     bool8 door;                   /* walking in through a door behind the player */
     u8 doorTimer;
     u8 swapTimer;                 /* going into its ball where it stands, for another lead */
+#ifdef PLATFORM_WEB
+    bool8 crowded;                /* a scene put someone on its tile: in its ball until it ends */
+#endif
 } sFollower = {.objectEventId = OBJECT_EVENTS_COUNT};
 
 static struct ObjectEventGraphicsInfo sGraphicsInfo;
@@ -726,8 +729,45 @@ static bool8 MustHide(struct ObjectEvent *player)
         return TRUE;
     if ((sFollower.flags & FMN_FLAG_TOO_TALL) && IsMapTypeIndoors(gMapHeader.mapType))
         return TRUE;
+#ifdef PLATFORM_WEB
+    if (sFollower.crowded)
+        return TRUE;
+#endif
     return FALSE;
 }
+
+#ifdef PLATFORM_WEB
+/* A scene's own moves (someone who walks up to talk, a trainer who spotted the player) go through
+ * the follower: they never test it for collisions. While a scene runs, someone on its tile, or
+ * stepping onto it, sends it into its ball; it comes out once the scene is over and the player
+ * walks on, as after a surf. */
+static void UpdateCrowded(struct ObjectEvent *follower, struct ObjectEvent *player)
+{
+    s16 fx = follower->currentCoords.x, fy = follower->currentCoords.y;
+    u32 i;
+
+    if (!ScriptContext_IsEnabled() && !ArePlayerFieldControlsLocked())
+    {
+        sFollower.crowded = FALSE;
+        return;
+    }
+    if (sFollower.crowded || sFollower.inBall || sFollower.talking || sFollower.hidden)
+        return;
+    for (i = 0; i < OBJECT_EVENTS_COUNT; i++)
+    {
+        const struct ObjectEvent *other = &gObjectEvents[i];
+
+        if (!other->active || other == follower || other == player || other->invisible)
+            continue;
+        if ((other->currentCoords.x == fx && other->currentCoords.y == fy)
+         || (other->previousCoords.x == fx && other->previousCoords.y == fy))
+        {
+            sFollower.crowded = TRUE;
+            return;
+        }
+    }
+}
+#endif
 
 /* The pace of the player's step, read from its movement action. */
 static u8 PlayerSpeed(struct ObjectEvent *player)
@@ -1025,6 +1065,9 @@ void FollowerMon_Update(void)
         return;
 
     playerMoved = player->currentCoords.x != sFollower.lastX || player->currentCoords.y != sFollower.lastY;
+#ifdef PLATFORM_WEB
+    UpdateCrowded(follower, player);
+#endif
     hide = MustHide(player);
     if (hide != sFollower.hidden)
     {

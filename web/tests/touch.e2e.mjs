@@ -121,6 +121,26 @@ test('the D-pad fades almost away after a second untouched, and a touch brings i
     await expect.poll(opacity, { timeout: 3000 }).toBeLessThan(0.2);
 });
 
+test('out of the overworld (a battle, the Start menu) a touch leaves the D-pad faded; back in the world it wakes again', async ({ page }) => {
+    const dpad = page.locator('[data-control="DPAD"]');
+    const opacity = () => dpad.evaluate((el) => Number(getComputedStyle(el).opacity));
+    const touch = await fingers(page);
+    const [dx, dy, dr] = await centre(page, 'DPAD');
+    for (const scene of [1, 2]) {
+        await page.evaluate((s) => globalThis.engineCalls.scene(s), scene);
+        await touch.start([[1, dx + dr * 0.5, dy]]);
+        await expect.poll(() => lastCall(page, 'buttons')).toBe(RIGHT);
+        await page.waitForTimeout(450);
+        expect(await opacity()).toBeLessThan(0.2);
+        await touch.end();
+        await expect.poll(() => lastCall(page, 'buttons')).toBe(0);
+    }
+    await page.evaluate(() => globalThis.engineCalls.scene(0));
+    await touch.start([[1, dx + dr * 0.5, dy]]);
+    await expect.poll(opacity).toBe(1);
+    await touch.end();
+});
+
 test('Edit Layout moves a control, keeps it after a reload, and Restore Defaults puts it back', async ({ page }) => {
     await page.locator('#open-settings').click();
     await expect(page.locator('[data-device="touch"]')).toHaveAttribute('aria-pressed', 'true');

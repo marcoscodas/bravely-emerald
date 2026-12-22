@@ -2,7 +2,7 @@
 // every call the page makes, in globalThis.engineCalls. It has a bump malloc, for the downloaded
 // instruments. Like the HD-2D engine it has a file system
 // with three save slots (one file in Slot 2), calls the page's quick-save service every frame and
-// reports Performance Log totals.
+// reports Performance Log totals. A test reports the screen it shows with engineCalls.scene.
 // Original code for the web build (MIT).
 
 export const FAKE_ENGINE = `
@@ -12,6 +12,8 @@ export default async function createEngine(options) {
     for (const run of options.preRun ?? []) run(module);
     const calls = (globalThis.engineCalls = {
         buttons: [], paused: [], speed: [], heap: module.HEAPU8, restores: 0, writes: [],
+        // A test moves the game between screens as the HD-2D engine reports them (scene.js).
+        scene: (scene) => options.onScene?.(scene),
     });
     const files = new Map([['/userdata/saves/pokeemerald_2.sav', { data: new Uint8Array(0x20000), mtime: new Date(1700000000000) }]]);
     const FS = {

@@ -27,6 +27,11 @@
 #include "voxel/voxel_renderer.h"
 #include "gba/gba.h"   // KEYINPUT bits (A_BUTTON...)
 #include "vita_input.h"
+#include "global.h"
+#include "main.h"            // gMain: in battle, the overworld callback
+#include "overworld.h"       // CB2_Overworld
+#include "script.h"          // a scene or a talk running in the overworld
+#include "platform/vita_ui.h"   // VitaUI_IsOpen: the port's menu (Start)
 
 #define GAME_C_STACK_SIZE (4 * 1024 * 1024)
 #define GAME_ASYNCIFY_STACK_SIZE (1024 * 1024)
@@ -192,6 +197,29 @@ uint32_t WebInput_VitaButtons(void)
             vita |= kMap[i].vita;
     }
     return vita;
+}
+
+// ------------------------------------------------------------------ the screen the game shows
+
+static int32_t sScene = -1;
+
+/** Called once per loop turn (sdl2.c). Tells the page (Module.onScene) when the game moves between
+ *  the overworld, a talk or scene in it, a battle, the port's menu and anything else, so the on-screen controls can follow:
+ *  the D-pad shows in the overworld, a battle's menus take taps. */
+void WebScene_Service(void)
+{
+    int32_t scene = WEB_SCENE_OTHER;
+
+    if (VitaUI_IsOpen())
+        scene = WEB_SCENE_MENU;
+    else if (gMain.inBattle)
+        scene = WEB_SCENE_BATTLE;
+    else if (gMain.callback2 == CB2_Overworld)
+        scene = (ScriptContext_IsEnabled() || ArePlayerFieldControlsLocked()) ? WEB_SCENE_DIALOG : WEB_SCENE_WORLD;
+    if (scene == sScene)
+        return;
+    sScene = scene;
+    EM_ASM({ if (Module['onScene']) Module['onScene']($0); }, scene);
 }
 
 // ------------------------------------------------------------------ storage and power

@@ -515,6 +515,8 @@ async function startGame(pack, { tableId, engine: engineUrl, table }, notice = n
     engine = await createEngine({
         gameAudio,
         canvas: ui.canvas,
+        // The HD-2D engine says when it moves between the overworld, a battle and the Start menu.
+        onScene: (scene) => touch?.setScene(scene),
         // Files the engine fetches next to itself (the 3D build's pokeemerald.data), found from
         // the engine's folder rather than the page's.
         locateFile: (path) => versioned(new URL(path, new URL(engineUrl, import.meta.url)).href, table.engine_sha1),

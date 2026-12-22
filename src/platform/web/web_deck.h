@@ -52,6 +52,18 @@ void WebPerf_Add(WebPerfStat stat, double value);
 void WebPerf_Set(WebPerfStat stat, double value);
 void WebPerf_Max(WebPerfStat stat, double value);
 
+/** The screen the game shows, as the page's Module.onScene hears it (web/src/scene.js). */
+enum
+{
+    WEB_SCENE_WORLD,    // the overworld: the player walks
+    WEB_SCENE_BATTLE,   // a battle, its transitions included
+    WEB_SCENE_MENU,     // the port's menu (Start)
+    WEB_SCENE_OTHER,    // title, bag, party and the other full screens
+    WEB_SCENE_DIALOG,   // the overworld while a talk or a scene runs: the player cannot walk
+};
+/** Reports the screen to the page when it changes. Once per loop turn. */
+void WebScene_Service(void);
+
 /** Writes /userdata back to IndexedDB (asynchronous). */
 void WebStorage_Sync(void);
 /** Reloads the page: the browser's power cycle. Does not return. */

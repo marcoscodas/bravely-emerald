@@ -10,6 +10,7 @@
 // the controls in an edit mode with dashed outlines, and a layout per orientation.
 // Runs on the page's main thread. Original code for the web build (MIT).
 
+import { SCENE } from './scene.js';
 import { BUTTONS } from './input.js';
 
 const LAYOUT_KEY = 'bravely-emerald.touch-layout.v1';
@@ -222,6 +223,8 @@ export class TouchControls {
             root.append(control);
         }
         this.restTimer = 0;
+        /** Whether the game shows the overworld (or says nothing): only there does a touch wake the D-pad. */
+        this.inWorld = true;
         this.restDpad();
 
         for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) {
@@ -415,6 +418,19 @@ export class TouchControls {
         dpad.style.removeProperty('--knob-y');
     }
 
+    /**
+     * Follows the screen the game shows (scene.js): out of the overworld (a battle, the Start
+     * menu) the D-pad stays faded, as it still works there but is not the way to play.
+     * @param {number} scene
+     */
+    setScene(scene) {
+        this.inWorld = scene === SCENE.WORLD;
+        if (!this.inWorld) {
+            clearTimeout(this.restTimer);
+            this.controls.get('DPAD').classList.add('touch-control--rest');
+        }
+    }
+
     /** Fades the D-pad once it has gone DPAD_REST_MS without a finger. */
     restDpad() {
         clearTimeout(this.restTimer);
@@ -448,7 +464,7 @@ export class TouchControls {
             control.classList.toggle('touch-control--held', held);
         }
         const dpad = this.controls.get('DPAD');
-        if (this.stick) {
+        if (this.stick && this.inWorld) {
             clearTimeout(this.restTimer);
             dpad.classList.remove('touch-control--rest');
         } else if (!dpad.classList.contains('touch-control--rest')) {

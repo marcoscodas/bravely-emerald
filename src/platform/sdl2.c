@@ -866,6 +866,7 @@ int main(int argc, char **argv)
                 TickMenuAudioAndVBlank(iterStart);
 #ifdef PLATFORM_WEB
                 WebState_Service();   // quick save and load also work with the port's menu open
+                WebScene_Service();
 #endif
                 accumulator = 0.0;
                 lastGameTime = SDL_GetPerformanceCounter();
@@ -1070,6 +1071,7 @@ int main(int argc, char **argv)
             }
 #ifdef PLATFORM_WEB
             WebState_Service();   // quick save and load, between two frames
+            WebScene_Service();   // the page hears battle, menu and overworld
             WebPlatform_WaitForDisplay();
 #endif
         }
