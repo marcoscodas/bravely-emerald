@@ -571,6 +571,13 @@ void DeckVideo_GetViewport(int *x, int *y, int *w, int *h)
         fitH = winH;
         fitW = (winH * DECK_LOGICAL_WIDTH) / DECK_LOGICAL_HEIGHT;
     }
+#ifdef PLATFORM_WEB
+    // Even sizes: the scene can take the letterbox size (deck_post.c WantedSize), and its half
+    // resolution passes (ambient occlusion) need exactly two scene pixels per texel. With an odd
+    // height their reads drifted half a row by the middle of the picture: one dark line there.
+    fitW &= ~1;
+    fitH &= ~1;
+#endif
     *x = (winW - fitW) / 2;
     *y = (winH - fitH) / 2;
     *w = fitW;
