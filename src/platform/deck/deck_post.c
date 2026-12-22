@@ -854,6 +854,7 @@ void DeckPost_Shutdown(void)
 
 #ifdef PLATFORM_WEB
 #define WEB_MIN_SCENE_W 240   // the GBA's own width: below it the picture loses whole pixels
+#define WEB_SNAP_PERCENT 94  // a scene this close to the letterbox width takes its exact size
 #endif
 
 // Scene width by voxel_res: OFF and LOW 960, MEDIUM 1120, HIGH 1280 (AUTO follows voxel_quality); height keeps 960:544, even.
@@ -884,6 +885,19 @@ static void WantedSize(int *w, int *h)
         *w = (*w * scale / 100) & ~1;
         if (*w < WEB_MIN_SCENE_W)
             *w = WEB_MIN_SCENE_W;
+        // Within a few pixels of the letterbox the composite would resample almost but not
+        // exactly 1:1 (724x412 into 727x411): the fine dot pattern of the ground then beats
+        // against the screen rows as horizontal stripes. Take the letterbox size itself.
+        int vx, vy, vw, vh;
+        DeckVideo_GetViewport(&vx, &vy, &vw, &vh);
+        if (shown > 0 && shown < DECK_BASE_W && vw > 0 && *w * 100 >= vw * WEB_SNAP_PERCENT)
+        {
+            *w = vw;
+            *h = vh;
+            WebPerf_Set(WEB_PERF_SCENE_W, *w);
+            WebPerf_Set(WEB_PERF_SCENE_H, *h);
+            return;
+        }
     }
 #endif
     *h = (((*w * DECK_BASE_H + DECK_BASE_W - 1) / DECK_BASE_W) + 1) & ~1;
@@ -1411,8 +1425,17 @@ void DeckPost_Run(const DeckPostFrame *in)
     BindTex(0, sceneTex);   // the shaded picture when the pre-pass ran (it also feeds the blur copy and the window ray taps)
     // 960: one texel per logical pixel, NEAREST keeps the pixel art sharp. 1120 and 1280 are not integer multiples
     // of the letterbox rect, NEAREST would shimmer on diagonal edges: LINEAR (the target is near 1:1 on the Deck).
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, sScene.w == DECK_BASE_W ? GL_NEAREST : GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, sScene.w == DECK_BASE_W ? GL_NEAREST : GL_LINEAR);
+    bool exact = sScene.w == DECK_BASE_W;
+#ifdef PLATFORM_WEB
+    {
+        // A scene sized to the letterbox (see WantedSize) is copied texel for pixel.
+        int vx, vy, vw, vh;
+        DeckVideo_GetViewport(&vx, &vy, &vw, &vh);
+        exact = exact || (sScene.w == vw && sScene.h == vh);
+    }
+#endif
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, exact ? GL_NEAREST : GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, exact ? GL_NEAREST : GL_LINEAR);
     float wgt[3];
     GradeTints(in->daylight, in->glow, shadow, high, wgt);
     DeckGl_UseProgram(&sComposite);

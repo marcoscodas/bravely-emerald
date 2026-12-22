@@ -27,6 +27,8 @@ const DIAGONAL_TO = 55;
 export const DPAD_LEASH = 0.4;
 /** How far, as a share of its radius, the D-pad is drawn away from its place while it follows. */
 const DPAD_SHOWN_DRIFT = 0.35;
+/** After this long untouched the D-pad fades almost away, so it hides less of the game. */
+export const DPAD_REST_MS = 1000;
 export const TOUCH_SIZES = { min: 0.7, max: 1.5, step: 0.05 };
 
 /** The on-screen controls and the text each one shows. */
@@ -219,6 +221,8 @@ export class TouchControls {
             this.controls.set(id, control);
             root.append(control);
         }
+        this.restTimer = 0;
+        this.restDpad();
 
         for (const type of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) {
             root.addEventListener(type, (event) => this.onPointer(event));
@@ -411,6 +415,14 @@ export class TouchControls {
         dpad.style.removeProperty('--knob-y');
     }
 
+    /** Fades the D-pad once it has gone DPAD_REST_MS without a finger. */
+    restDpad() {
+        clearTimeout(this.restTimer);
+        this.restTimer = setTimeout(() => {
+            this.controls.get('DPAD').classList.add('touch-control--rest');
+        }, DPAD_REST_MS);
+    }
+
     /** Works out the held buttons from where each finger is now. */
     update() {
         let mask = 0;
@@ -434,6 +446,13 @@ export class TouchControls {
             const held = id === 'DPAD' ? this.stick !== null
                 : id === 'FAST' ? fast : (mask & BIT[id]) !== 0;
             control.classList.toggle('touch-control--held', held);
+        }
+        const dpad = this.controls.get('DPAD');
+        if (this.stick) {
+            clearTimeout(this.restTimer);
+            dpad.classList.remove('touch-control--rest');
+        } else if (!dpad.classList.contains('touch-control--rest')) {
+            this.restDpad();
         }
         this.input.setTouch(mask, fast);
     }

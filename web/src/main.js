@@ -463,8 +463,14 @@ async function startGame(pack, { tableId, engine: engineUrl, table }, notice = n
         }, TOOLBAR_IDLE_MS);
     };
     // A mouse shows the toolbar as it moves. On a touch screen the on-screen controls never do, so
-    // the toolbar fades while the player only uses them; a double tap away from them shows it.
+    // the toolbar fades while the player only uses them; a double tap away from them shows it, and
+    // a third tap in a row hides it at once.
+    const hideToolbar = () => {
+        clearTimeout(idleTimer);
+        ui.toolbar.classList.add('idle');
+    };
     let lastTap = -Infinity;
+    let taps = 0;
     ui.play.addEventListener('pointermove', (event) => {
         if (event.pointerType === 'mouse') wake();
     });
@@ -476,11 +482,14 @@ async function startGame(pack, { tableId, engine: engineUrl, table }, notice = n
         if (event.target.closest?.('[data-control]')) {
             return;
         }
-        if (event.timeStamp - lastTap <= DOUBLE_TAP_MS) {
+        taps = event.timeStamp - lastTap <= DOUBLE_TAP_MS ? taps + 1 : 1;
+        lastTap = event.timeStamp;
+        if (taps === 2) {
             wake();
+        } else if (taps === 3) {
+            hideToolbar();
+            taps = 0;
             lastTap = -Infinity;
-        } else {
-            lastTap = event.timeStamp;
         }
     });
     ui.play.addEventListener('pointerdown', () => screenAwake.poke());

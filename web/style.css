@@ -305,6 +305,11 @@ progress::-moz-progress-bar { background: var(--accent); }
     pointer-events: none;
 }
 .touch-control--dpad.touch-control--held .dpad-knob { opacity: 1; }
+/* Untouched for a second, the D-pad fades almost away; a touch brings it back at once. */
+.touch-control--dpad { transition: opacity 0.4s ease; }
+.touch-control--dpad.touch-control--rest { opacity: 0.12; }
+.touch-control--dpad.touch-control--held { transition: none; }
+.touch--editing .touch-control--dpad.touch-control--rest { opacity: 1; }
 
 /* Edit Layout: the controls get a dashed outline and follow the finger (as in gbajs3). */
 .touch--editing .touch-control { border: 2px dashed var(--accent); cursor: grab; }

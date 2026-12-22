@@ -103,6 +103,24 @@ test('the D-pad follows a finger that slides away: it keeps walking outside the 
     expect(Math.abs(homeX - dx)).toBeLessThan(1);
 });
 
+test('the D-pad fades almost away after a second untouched, and a touch brings it back at once', async ({ page }) => {
+    const dpad = page.locator('[data-control="DPAD"]');
+    const opacity = () => dpad.evaluate((el) => Number(getComputedStyle(el).opacity));
+    await expect.poll(opacity, { timeout: 3000 }).toBeLessThan(0.2);
+    const touch = await fingers(page);
+    const [dx, dy, dr] = await centre(page, 'DPAD');
+    await touch.start([[1, dx + dr * 0.5, dy]]);
+    await expect.poll(() => lastCall(page, 'buttons')).toBe(RIGHT);
+    expect(await opacity()).toBe(1);
+    // Held longer than a second it stays: only an untouched D-pad fades.
+    await page.waitForTimeout(1300);
+    expect(await opacity()).toBe(1);
+    await touch.end();
+    await page.waitForTimeout(500);
+    expect(await opacity()).toBe(1);
+    await expect.poll(opacity, { timeout: 3000 }).toBeLessThan(0.2);
+});
+
 test('Edit Layout moves a control, keeps it after a reload, and Restore Defaults puts it back', async ({ page }) => {
     await page.locator('#open-settings').click();
     await expect(page.locator('[data-device="touch"]')).toHaveAttribute('aria-pressed', 'true');
@@ -223,7 +241,7 @@ test('a switch hides the Fast Forward button, and the choice stays after a reloa
     await expect(fast).toBeVisible();
 });
 
-test('the toolbar fades while only the controls are touched, and a double tap on the game shows it', async ({ page }) => {
+test('the toolbar fades while only the controls are touched, a double tap on the game shows it and a triple tap hides it', async ({ page }) => {
     const toolbar = page.locator('#toolbar');
     const touch = await fingers(page);
     const [ax, ay] = await centre(page, 'A');
@@ -249,4 +267,9 @@ test('the toolbar fades while only the controls are touched, and a double tap on
     await touch.start([[4, gx, gy]]);
     await touch.end();
     await expect(toolbar).not.toHaveClass(/idle/);
+    // A third tap in a row hides it at once, well before the idle time.
+    await page.waitForTimeout(120);
+    await touch.start([[5, gx, gy]]);
+    await touch.end();
+    await expect(toolbar).toHaveClass(/idle/, { timeout: 300 });
 });
