@@ -141,24 +141,38 @@ static GLuint CompileStage(GLenum type, const char *name, const char *src)
     // A fragment shader of GLSL ES reads its textures at lowp unless told otherwise. Desktop GPUs
     // compute in 32 bits anyway; phone GPUs (Mali) keep the low precision, so the scene depth came
     // back with about 11 bits and the passes built on it (ambient occlusion) drew horizontal
-    // stripes across the ground. Ask for highp floats and samplers where the GPU has them.
+    // stripes across the ground. Ask for highp samplers where the GPU has them. The float precision
+    // is left to the GL emulation: it puts "precision highp float" (mediump without highp) at the
+    // very top, before the varyings it declares; a float precision of ours would come after them
+    // and stop it, and the shaders using gl_Color or gl_TexCoord would not compile.
+    // The emulation maps gl_ModelViewMatrix to its u_modelView uniform only in vertex shaders; the
+    // relief block (deck_bump.c) and the wet ground read it in the fragment shader too, so map it
+    // here (same length, padded with spaces) and declare the uniform: both stages share it.
     static const char kFragHead[] =
         "#ifdef GL_FRAGMENT_PRECISION_HIGH\n"
-        "precision highp float;\n"
         "precision highp sampler2D;\n"
-        "#else\n"
-        "precision mediump float;\n"
         "#endif\n";
-    const char *head = type == GL_FRAGMENT_SHADER ? kFragHead : "";
-    char *esSrc = (char *)malloc(strlen(head) + strlen(src) + 1);
+    static const char kMvName[] = "gl_ModelViewMatrix";
+    static const char kMvDecl[] = "uniform mat4 u_modelView;\n";
+    const bool frag = type == GL_FRAGMENT_SHADER;
+    const bool fragMv = frag && strstr(src, kMvName) != NULL;
+    const char *head = frag ? kFragHead : "";
+    char *esSrc = (char *)malloc(strlen(head) + (fragMv ? strlen(kMvDecl) : 0) + strlen(src) + 1);
     if (esSrc != NULL)
     {
         strcpy(esSrc, head);
+        if (fragMv)
+            strcat(esSrc, kMvDecl);
         strcat(esSrc, src);
         char *v = strstr(esSrc, "#version");
         if (v != NULL)
             while (*v != '\0' && *v != '\n')
                 *v++ = ' ';
+        for (char *m = strstr(esSrc, kMvName); fragMv && m != NULL; m = strstr(m, kMvName))
+        {
+            memcpy(m, "u_modelView", 11);
+            memset(m + 11, ' ', sizeof(kMvName) - 1 - 11);
+        }
         src = esSrc;
     }
 #endif

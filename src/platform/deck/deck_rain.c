@@ -320,6 +320,11 @@ static const char *kWetFs =
     "void main() {\n"
     "    vec4 t = texture2D(uTex, vUv);\n"
     "    vec4 c = t * vCol;\n"
+#ifdef PLATFORM_WEB
+    // WebGL has no fixed-function alpha test and the GL emulation does not apply GL_ALPHA_TEST to a
+    // program: drop the clear texels here as glAlphaFunc(GL_GREATER, 0) does on desktop GL.
+    "    if (c.a <= 0.0) discard;\n"
+#endif
     "    vec3 up = normalize(mat3(gl_ModelViewMatrix) * vec3(0.0, 1.0, 0.0));\n"
     "    vec3 cr = cross(dFdx(vEye), dFdy(vEye));\n"
     "    float crLen = length(cr);\n"
