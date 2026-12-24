@@ -331,7 +331,7 @@ static const char kCompositeBody[] =
     "uniform float uWinRays; // lit window light rays amount (0 = off)\n"
     "uniform float uWinSkew; // sideways lean of the rays per row, from the sun/moon screen direction\n"
 #ifdef PLATFORM_WEB
-    "uniform vec4 uRoom;   // rooms: x warm grade amount, y window light on the floor (daylight), z lamplight (night), 0 outdoors\n"
+    "uniform vec4 uRoom;   // rooms: x warm grade amount, y window light on the floor (daylight), z lamplight (night), w soft filter, 0 outdoors\n"
 #endif
     "uniform vec4 uCld;    // x strength (level x daylight x fade, 0 = off), y 1 = show the mask grey (DECK_CLOUDS_DEBUG), z seconds\n"
     "float cldH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\n"
@@ -370,6 +370,18 @@ static const char kCompositeBody[] =
     "    vec2 sp = clamp(vec2(0.5) + (vPos - 0.5) / uBF3.z + uBF3.xy, 0.0, 1.0);\n"
     "#endif\n"
     "    vec3 c = texture2D(uScene, sp).rgb;\n"
+#if defined(PLATFORM_WEB)
+    // Rooms: the camera is near, so the sprites' pixels are big; a soft filter (four close taps) rounds
+    // their stair-step edges without blurring the picture.
+    "#if defined(POST_X) && !defined(POST_SHADEONLY)\n"
+    "    if (uRoom.w > 0.0) {\n"
+    "        vec2 so = vec2(1.0 / uAspect, 1.0) * 0.0022;\n"
+    "        vec3 sb = texture2D(uScene, sp + so).rgb + texture2D(uScene, sp - so).rgb\n"
+    "                + texture2D(uScene, sp + vec2(so.x, -so.y)).rgb + texture2D(uScene, sp + vec2(-so.x, so.y)).rgb;\n"
+    "        c = mix(c, sb * 0.25, uRoom.w);\n"
+    "    }\n"
+    "#endif\n"
+#endif
     "#if defined(POST_X) && !defined(POST_SHADEONLY)\n"
     "    if (uTilt.x > 0.5) {\n"
     // Upright cards (characters, the truck) lean toward the camera: their upper part reads nearer than their feet and would blur while the
@@ -619,7 +631,8 @@ static const char kCompositeBody[] =
     "#ifdef POST_X\n"
     "    if (uRoom.x > 0.0) {\n"
     "        float rl = dot(c, vec3(0.299, 0.587, 0.114));\n"
-    "        vec3 rt = mix(vec3(0.92, 0.93, 1.04), vec3(1.08, 1.00, 0.84), smoothstep(0.15, 0.80, rl));\n"
+    "        c = mix(vec3(rl), c, 1.0 - 0.24 * uRoom.x);\n"   // softer colours, as the field's
+    "        vec3 rt = mix(vec3(0.96, 0.97, 1.03), vec3(1.04, 1.00, 0.92), smoothstep(0.15, 0.80, rl));\n"
     "        c *= mix(vec3(1.0), rt, uRoom.x);\n"
     "        c *= mix(vec3(1.0), vec3(0.86, 0.78, 0.66), uRoom.z);\n"   // night: lamplight, dimmer and warmer
     "    }\n"
@@ -928,6 +941,7 @@ void DeckPost_Shutdown(void)
 #define kRoomGrade 0.85f      // rooms: strength of the warm grade (uRoom.x)
 #define kRoomBloom 0.35f      // rooms: the least bloom, the weather gives none indoors
 #define kRoomVignette 0.55f   // rooms: the least vignette, a lit diorama
+#define kRoomSoft 0.5f        // rooms: how much of the soft filter (uRoom.w)
 #define WEB_MIN_SCENE_W 240   // the GBA's own width: below it the picture loses whole pixels
 #define WEB_SNAP_PERCENT 94  // a scene this close to the letterbox width takes its exact size
 #endif
@@ -1308,7 +1322,7 @@ void DeckPost_Run(const DeckPostFrame *in)
     const float keep = 1.0f - Clamp01(in->fade);
     const bool doBloom = cfg.bloom && in->bloom > 0.0f && bloomGain > 0.0f;
 #ifdef PLATFORM_WEB
-    // Rooms keep the diorama look: the gentle focus band of the battle scenery, the people always sharp.
+    // Rooms get the field's tilt-shift: the same focus band, so a house looks like the town outside.
     const bool room = in->indoor && !in->battle;
     const bool doTilt = cfg.tilt && sTiltOk && in->focusDist > 0.0f;
 #else
@@ -1554,11 +1568,7 @@ void DeckPost_Run(const DeckPostFrame *in)
     }
     {
         const int tl = doTilt ? cfg.tiltLvl : 0;
-#ifdef PLATFORM_WEB
-        const bool gentle = scene || room;
-#else
         const bool gentle = scene;
-#endif
         DeckGl_Set4f(sCTilt, doTilt ? 1.0f : 0.0f, in->focusDist, kTiltRadius[tl] * (gentle ? kSceneTiltRadius : 1.0f), kTiltTaps[tl]);
         DeckGl_Set2f(sCTiltB, gentle ? kSceneBandA : 0.06f, gentle ? kSceneBandB : 0.40f);
         DeckGl_Set2f(sCZ, in->zNear, in->zFar);
@@ -1567,7 +1577,7 @@ void DeckPost_Run(const DeckPostFrame *in)
     // Rooms: a soft glow on the light (lamps, the sunlit floor) even where the weather gives none indoors.
     DeckGl_Set1f(sCBloomAmt, (cfg.bloom && bloomGain > 0.0f) ? (room ? (in->bloom > kRoomBloom ? in->bloom : kRoomBloom) : (doBloom ? in->bloom : 0.0f)) * bloomGain * keep : 0.0f);
     DeckGl_Set4f(sCRoom, room ? kRoomGrade * keep : 0.0f, room ? Clamp01((in->roomDaylight - 0.25f) / 0.35f) * keep : 0.0f,
-                 room ? (1.0f - Clamp01((in->roomDaylight - 0.15f) / 0.35f)) * keep : 0.0f, 0.0f);
+                 room ? (1.0f - Clamp01((in->roomDaylight - 0.15f) / 0.35f)) * keep : 0.0f, room ? kRoomSoft * keep : 0.0f);
 #else
     DeckGl_Set1f(sCBloomAmt, doBloom ? in->bloom * bloomGain * keep : 0.0f);
 #endif
