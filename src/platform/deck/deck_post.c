@@ -331,7 +331,8 @@ static const char kCompositeBody[] =
     "uniform float uWinRays; // lit window light rays amount (0 = off)\n"
     "uniform float uWinSkew; // sideways lean of the rays per row, from the sun/moon screen direction\n"
 #ifdef PLATFORM_WEB
-    "uniform vec4 uRoom;   // rooms: x warm grade amount, y window light on the floor (daylight), z lamplight (night), w soft filter, 0 outdoors\n"
+    "uniform vec4 uVoid;   // rooms: x the animated backdrop's amount (0 off), y seconds, z its block size (fraction of the height)\n"
+    "uniform vec4 uRoom;   // rooms: x warm grade amount, y window light on the floor (daylight), z lamplight (night), 0 outdoors\n"
 #endif
     "uniform vec4 uCld;    // x strength (level x daylight x fade, 0 = off), y 1 = show the mask grey (DECK_CLOUDS_DEBUG), z seconds\n"
     "float cldH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\n"
@@ -370,18 +371,6 @@ static const char kCompositeBody[] =
     "    vec2 sp = clamp(vec2(0.5) + (vPos - 0.5) / uBF3.z + uBF3.xy, 0.0, 1.0);\n"
     "#endif\n"
     "    vec3 c = texture2D(uScene, sp).rgb;\n"
-#if defined(PLATFORM_WEB)
-    // Rooms: the camera is near, so the sprites' pixels are big; a soft filter (four close taps) rounds
-    // their stair-step edges without blurring the picture.
-    "#if defined(POST_X) && !defined(POST_SHADEONLY)\n"
-    "    if (uRoom.w > 0.0) {\n"
-    "        vec2 so = vec2(1.0 / uAspect, 1.0) * 0.0022;\n"
-    "        vec3 sb = texture2D(uScene, sp + so).rgb + texture2D(uScene, sp - so).rgb\n"
-    "                + texture2D(uScene, sp + vec2(so.x, -so.y)).rgb + texture2D(uScene, sp + vec2(-so.x, so.y)).rgb;\n"
-    "        c = mix(c, sb * 0.25, uRoom.w);\n"
-    "    }\n"
-    "#endif\n"
-#endif
     "#if defined(POST_X) && !defined(POST_SHADEONLY)\n"
     "    if (uTilt.x > 0.5) {\n"
     // Upright cards (characters, the truck) lean toward the camera: their upper part reads nearer than their feet and would blur while the
@@ -627,11 +616,33 @@ static const char kCompositeBody[] =
     "        c = mix(c, g, uGradeAmt);\n"
     "    }\n"
 #if defined(PLATFORM_WEB)
+    // Rooms: the black around the room (nothing drawn there: the depth is the cleared one) becomes a slow
+    // swirl of greys in pixel blocks: polar twist, a few sine warps, three tones in soft bands.
+    "#if defined(POST_X) && !defined(POST_SHADEONLY)\n"
+    "    if (uVoid.x > 0.0 && texture2D(uDepth, sp).r >= 0.9999) {\n"
+    "        vec2 bsz = vec2(uVoid.z / uAspect, uVoid.z);\n"
+    "        vec2 q = ((floor(vPos / bsz) + 0.5) * bsz - 0.5) * vec2(uAspect, 1.0);\n"
+    "        float vt = uVoid.y;\n"
+    "        float vr = length(q);\n"
+    "        float va = atan(q.y, q.x) + 0.05 * vt - 2.6 * vr;\n"
+    "        vec2 vp = vec2(cos(va), sin(va)) * vr * 7.0;\n"
+    "        for (int i = 0; i < 4; i++) {\n"
+    "            float fi = float(i);\n"
+    "            vp += 0.55 * vec2(sin(vp.y * 0.9 + vt * 0.11 + fi * 1.7), cos(vp.x * 0.8 - vt * 0.09 + fi * 2.3));\n"
+    "        }\n"
+    "        float vk = 0.5 + 0.5 * sin(length(vp) * 0.9 - vt * 0.15);\n"
+    "        vec3 vg1 = vec3(0.075, 0.078, 0.090);\n"
+    "        vec3 vg2 = vec3(0.135, 0.140, 0.155);\n"
+    "        vec3 vg3 = vec3(0.215, 0.220, 0.235);\n"
+    "        vec3 vbg = vk < 0.5 ? mix(vg1, vg2, smoothstep(0.15, 0.5, vk)) : mix(vg2, vg3, smoothstep(0.5, 0.95, vk));\n"
+    "        c = mix(c, vbg, uVoid.x);\n"
+    "    }\n"
+    "#endif\n"
     // Rooms: a homely grade, amber in the light and a cool touch in the shade, as a lit diorama.
     "#ifdef POST_X\n"
     "    if (uRoom.x > 0.0) {\n"
     "        float rl = dot(c, vec3(0.299, 0.587, 0.114));\n"
-    "        c = mix(vec3(rl), c, 1.0 - 0.24 * uRoom.x);\n"   // softer colours, as the field's
+    "        c = mix(vec3(rl), c, 1.0 - 0.10 * uRoom.x);\n"   // softer colours, as the field's
     "        vec3 rt = mix(vec3(0.96, 0.97, 1.03), vec3(1.04, 1.00, 0.92), smoothstep(0.15, 0.80, rl));\n"
     "        c *= mix(vec3(1.0), rt, uRoom.x);\n"
     "        c *= mix(vec3(1.0), vec3(0.86, 0.78, 0.66), uRoom.z);\n"   // night: lamplight, dimmer and warmer
@@ -654,6 +665,7 @@ static bool sXOk;      // the composite with POST_X built
 static bool sSunOk;    // the composite has the sun shadow resolve (POST_SUN)
 static GLint sCTiltB, sCBack, sCBF0, sCBF1, sCBF2, sCBF3;
 #ifdef PLATFORM_WEB
+static GLint sCVoid = -1;   // the composite's uVoid (rooms: the animated backdrop)
 static GLint sCRoom = -1;   // the composite's uRoom (rooms: warm grade, window light)
 #endif
 // The uniforms of the shadow terms (sun shadow resolve, cloud shadows, AO upsample): the composite and the shade pre-pass share them.
@@ -851,6 +863,7 @@ static bool BuildPrograms(void)
     sCWinSkew = DeckGl_Uniform(&sComposite, "uWinSkew");
 #ifdef PLATFORM_WEB
     sCRoom = DeckGl_Uniform(&sComposite, "uRoom");
+    sCVoid = DeckGl_Uniform(&sComposite, "uVoid");
 #endif
     sCLut = DeckGl_Uniform(&sComposite, "uLut");
     sCLutOn = DeckGl_Uniform(&sComposite, "uLutOn");
@@ -939,9 +952,8 @@ void DeckPost_Shutdown(void)
 
 #ifdef PLATFORM_WEB
 #define kRoomGrade 0.85f      // rooms: strength of the warm grade (uRoom.x)
-#define kRoomBloom 0.35f      // rooms: the least bloom, the weather gives none indoors
+#define kRoomBloom 0.15f      // rooms: the least bloom, the weather gives none indoors
 #define kRoomVignette 0.55f   // rooms: the least vignette, a lit diorama
-#define kRoomSoft 0.5f        // rooms: how much of the soft filter (uRoom.w)
 #define WEB_MIN_SCENE_W 240   // the GBA's own width: below it the picture loses whole pixels
 #define WEB_SNAP_PERCENT 94  // a scene this close to the letterbox width takes its exact size
 #endif
@@ -1576,8 +1588,9 @@ void DeckPost_Run(const DeckPostFrame *in)
 #ifdef PLATFORM_WEB
     // Rooms: a soft glow on the light (lamps, the sunlit floor) even where the weather gives none indoors.
     DeckGl_Set1f(sCBloomAmt, (cfg.bloom && bloomGain > 0.0f) ? (room ? (in->bloom > kRoomBloom ? in->bloom : kRoomBloom) : (doBloom ? in->bloom : 0.0f)) * bloomGain * keep : 0.0f);
+    DeckGl_Set4f(sCVoid, room ? keep : 0.0f, in->time, 1.0f / 160.0f, 0.0f);
     DeckGl_Set4f(sCRoom, room ? kRoomGrade * keep : 0.0f, room ? Clamp01((in->roomDaylight - 0.25f) / 0.35f) * keep : 0.0f,
-                 room ? (1.0f - Clamp01((in->roomDaylight - 0.15f) / 0.35f)) * keep : 0.0f, room ? kRoomSoft * keep : 0.0f);
+                 room ? (1.0f - Clamp01((in->roomDaylight - 0.15f) / 0.35f)) * keep : 0.0f, 0.0f);
 #else
     DeckGl_Set1f(sCBloomAmt, doBloom ? in->bloom * bloomGain * keep : 0.0f);
 #endif
