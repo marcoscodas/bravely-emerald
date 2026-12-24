@@ -677,6 +677,12 @@ static bool Frustum_ChunkInViewAhead(int32_t cx, int32_t cy, float aheadX, float
 }
 
 // Update frustum planes based on camera position and FOV
+#ifdef PLATFORM_WEB
+// The frame's view-projection and camera right axis (UpdateFrustumPlanes), for Flash's darkness.
+static float sWebViewProj[16];
+static float sWebSide[3];
+#endif
+
 static void UpdateFrustumPlanes(void)
 {
     float f = 1.0f / tanf(sCamera.fov * (3.14159265f / 360.0f));
@@ -715,6 +721,12 @@ static void UpdateFrustumPlanes(void)
     float mvp[16];
     Matrix4_Multiply(mvp, proj, view);
     ExtractFrustumPlanes(mvp);
+#ifdef PLATFORM_WEB
+    memcpy(sWebViewProj, mvp, sizeof(sWebViewProj));
+    sWebSide[0] = side[0];
+    sWebSide[1] = side[1];
+    sWebSide[2] = side[2];
+#endif
 }
 
 // ---- GL Math Helpers ----
@@ -5738,6 +5750,102 @@ static void Pass_Atmosphere3D(const VoxelFrame *const f)
     }
 }
 
+#ifdef PLATFORM_WEB
+// A world point to the 2D pass's coordinates (0..1, y down). False behind the camera.
+static bool WebProjectToScreen(float x, float y, float z, float *sx, float *sy)
+{
+    const float *m = sWebViewProj;
+    const float cx = m[0] * x + m[4] * y + m[8] * z + m[12];
+    const float cy = m[1] * x + m[5] * y + m[9] * z + m[13];
+    const float cw = m[3] * x + m[7] * y + m[11] * z + m[15];
+    if (cw <= 0.001f)
+        return false;
+    *sx = (cx / cw + 1.0f) * 0.5f;
+    *sy = (1.0f - cy / cw) * 0.5f;
+    return true;
+}
+
+// The darkness of a cave that needs Flash (field_screen_effect.c): black outside a circle round the
+// player, the GBA's radius (sFlashLevelToRadius, 16 pixels a tile) measured in tiles at the player,
+// with a soft rim. Using Flash widens it the way the GBA's AnimateFlash does.
+static void DrawFlashDarkness(const VoxelFrame *const f)
+{
+    static const u16 kRadius[] = { 200, 72, 64, 56, 48, 40, 32, 24, 0 };
+    static float sRadius = -1.0f;   // GBA pixels, eased toward the level's
+    const u8 level = gSaveBlock1Ptr != NULL ? gSaveBlock1Ptr->flashLevel : 0;
+
+    if (level == 0 || level >= ARRAY_COUNT(kRadius) || f->inBattle3D)
+    {
+        sRadius = -1.0f;
+        return;
+    }
+    const float target = (float)kRadius[level];
+    if (sRadius < 0.0f || f->fadeAmount > 0.9f)
+        sRadius = target;
+    else if (sRadius < target)
+        sRadius = fminf(target, sRadius + 1.0f);
+    else if (sRadius > target)
+        sRadius = fmaxf(target, sRadius - 1.0f);
+
+    // The centre: the player's card, else the camera's target.
+    float px = sCamera.targetX, py = sCamera.targetY, pz = sCamera.targetZ;
+    const int32_t first = VoxelEntities_PlayerVertexFirst();
+    if (first >= 0 && (uint32_t)(first + 6) <= sEntityGlCount)
+    {
+        px = py = pz = 0.0f;
+        for (int32_t k = 0; k < 6; ++k)
+        {
+            px += sEntityGlVerts[first + k].x;
+            py += sEntityGlVerts[first + k].y;
+            pz += sEntityGlVerts[first + k].z;
+        }
+        px /= 6.0f;
+        py /= 6.0f;
+        pz /= 6.0f;
+    }
+    float cx, cy, ex, ey;
+    if (!WebProjectToScreen(px, py, pz, &cx, &cy)
+        || !WebProjectToScreen(px + sWebSide[0], py + sWebSide[1], pz + sWebSide[2], &ex, &ey))
+        return;
+    const float tilePx = sqrtf((ex - cx) * (ex - cx) * 960.0f * 960.0f + (ey - cy) * (ey - cy) * 544.0f * 544.0f);
+    const float outerPx = sRadius / 16.0f * tilePx;
+    const float innerPx = fmaxf(0.0f, outerPx - 0.75f * tilePx);
+    const float farPx = 2400.0f;
+
+    enum { SEG = 64 };
+    uint32_t n = 0;
+    for (int32_t i = 0; i < SEG; ++i)
+    {
+        const float a0 = (float)i * (6.2831853f / SEG), a1 = (float)(i + 1) * (6.2831853f / SEG);
+        const float c0 = cosf(a0), s0 = sinf(a0), c1 = cosf(a1), s1 = sinf(a1);
+        const float r[3] = { innerPx, outerPx, farPx };
+        const uint8_t al[3] = { 0, 255, 255 };
+        for (int32_t ring = 0; ring < 2; ++ring)
+        {
+            const float ra = r[ring], rb = r[ring + 1];
+            const float x00 = cx + c0 * ra / 960.0f, y00 = cy + s0 * ra / 544.0f;
+            const float x01 = cx + c1 * ra / 960.0f, y01 = cy + s1 * ra / 544.0f;
+            const float x10 = cx + c0 * rb / 960.0f, y10 = cy + s0 * rb / 544.0f;
+            const float x11 = cx + c1 * rb / 960.0f, y11 = cy + s1 * rb / 544.0f;
+            PushFlatVertex2D(&n, x00, y00, 2, 2, 6, al[ring]);
+            PushFlatVertex2D(&n, x10, y10, 2, 2, 6, al[ring + 1]);
+            PushFlatVertex2D(&n, x11, y11, 2, 2, 6, al[ring + 1]);
+            PushFlatVertex2D(&n, x00, y00, 2, 2, 6, al[ring]);
+            PushFlatVertex2D(&n, x11, y11, 2, 2, 6, al[ring + 1]);
+            PushFlatVertex2D(&n, x01, y01, 2, 2, 6, al[ring]);
+        }
+    }
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glEnableClientState(GL_VERTEX_ARRAY);
+    glEnableClientState(GL_COLOR_ARRAY);
+    glVertexPointer(3, GL_FLOAT, sizeof(VoxelGlVertex), &sBatchGlVerts[0].x);
+    glColorPointer(4, GL_UNSIGNED_BYTE, sizeof(VoxelGlVertex), &sBatchGlVerts[0].r);
+    glDrawArrays(GL_TRIANGLES, 0, (GLsizei)n);
+    glDisableClientState(GL_COLOR_ARRAY);
+    glDisableClientState(GL_VERTEX_ARRAY);
+}
+#endif
+
 // Pass 5.9: 2D atmosphere: sun rays, lightning, cave gloom, and moonlight merged with the
 // screen fade. Weather and day/night tint and haze are already baked per vertex, so a clear
 // day draws no fullscreen quad here.
@@ -5818,6 +5926,10 @@ static void Pass_Atmosphere2D(const VoxelFrame *const f)
         glDisableClientState(GL_COLOR_ARRAY);
         glDisableClientState(GL_VERTEX_ARRAY);
     }
+
+#ifdef PLATFORM_WEB
+    DrawFlashDarkness(f);
+#endif
 
     // 4. Single Merged Moonlight + Screen Fade Overlay (VitaDayNight_Moonlight merges both in one pass)
     {

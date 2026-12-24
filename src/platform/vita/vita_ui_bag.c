@@ -3,6 +3,7 @@
 #include "platform/vita_extras.h"
 
 #include "global.h"
+#include "battle.h"
 #include "battle_pyramid.h"
 #include "bike.h"
 #include "coins.h"
@@ -538,6 +539,45 @@ bool VitaUiBag_Update(const VitaUiInput *in)
                         return true;
                     }
 
+#ifdef PLATFORM_WEB
+                    // What the GBA bag does before it hands the item to the battle (item_use.c,
+                    // ItemUseInBattle_*): a ball needs room and is spent, an X item takes effect and is
+                    // spent, a POKé DOLL is spent outside trainer battles. Without it they were never used up.
+                    {
+                        const ItemUseFunc battleFn = GetItemBattleFunc(itemId);
+                        if (battleFn == ItemUseInBattle_PokeBall)
+                        {
+                            if (IsPlayerPartyAndPokemonStorageFull())
+                            {
+                                PlaySE(SE_FAILURE);
+                                VitaUi_ShowToast(VITA_L10N("THE BOX IS FULL!", "¡LA CAJA ESTÁ LLENA!"));
+                                return true;
+                            }
+                            RemoveBagItem(itemId, 1);
+                        }
+                        else if (battleFn == ItemUseInBattle_StatIncrease)
+                        {
+                            const u16 partyId = gBattlerPartyIndexes[gBattlerInMenuId];
+                            if (ExecuteTableBasedItemEffect(&gPlayerParty[partyId], itemId, (u8)partyId, 0))
+                            {
+                                PlaySE(SE_FAILURE);
+                                VitaUi_ShowToast(VITA_L10N("IT WON'T HAVE ANY EFFECT", "NO TENDRÁ NINGÚN EFECTO"));
+                                return true;
+                            }
+                            RemoveBagItem(itemId, 1);
+                        }
+                        else if (battleFn == ItemUseInBattle_Escape)
+                        {
+                            if (gBattleTypeFlags & BATTLE_TYPE_TRAINER)
+                            {
+                                PlaySE(SE_FAILURE);
+                                VitaUi_ShowToast(VITA_L10N("NOT THE TIME TO USE THAT!", "¡NO ES MOMENTO DE USARLO!"));
+                                return true;
+                            }
+                            RemoveBagItem(itemId, 1);
+                        }
+                    }
+#endif
                     PlaySE(SE_SELECT);
                     gSpecialVar_ItemId = itemId;
                     VitaUI_Close();
