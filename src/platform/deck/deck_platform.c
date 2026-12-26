@@ -15,6 +15,10 @@
 #include <pthread.h>
 #endif
 #include <SDL2/SDL.h>
+#ifdef PLATFORM_WEB
+#include <emscripten.h>
+#include "web/web_deck.h"
+#endif
 
 #include "vita_platform.h"
 #include "vita_perf.h"
@@ -91,6 +95,9 @@ void VitaPlatform_Init(void)
 
 void VitaPlatform_Exit(void)
 {
+#ifdef PLATFORM_WEB
+    WebPlatform_Restart();   // a page cannot quit; it starts over
+#endif
 #ifdef VITA_LOGGING
     if (sLogFile != NULL)
     {
@@ -216,6 +223,9 @@ void VitaPlatform_DelayMicroseconds(const uint32_t microseconds)
     while (SDL_GetPerformanceCounter() < end)
     {
     }
+#elif defined(PLATFORM_WEB)
+    // nanosleep would spin and freeze the page; this gives the browser its turn (Asyncify)
+    emscripten_sleep(microseconds / 1000U);
 #else
     struct timespec ts = { microseconds / 1000000U, (long)(microseconds % 1000000U) * 1000L };
     nanosleep(&ts, NULL);

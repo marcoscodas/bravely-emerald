@@ -1375,6 +1375,21 @@ static void WaitForMonSelection(void)
 {
     if (!VitaUI_IsOpen() && !Ui_IsOpen())
     {
+#ifdef PLATFORM_WEB
+        // A POKeMON has to be sent out (the active one fainted): the party screen closed without a
+        // choice (a tap on its bottom bar, a toggle) must not answer PARTY_SIZE, which the engine
+        // sends out as gPlayerParty[PARTY_SIZE], a "Bad EGG". Open the party screen again.
+        if (gPartyMenuUseExitCallback != TRUE
+            && ((gBattleBufferA[gActiveBattler][1] & 0xF) == PARTY_ACTION_SEND_OUT
+                || GetMonData(&gPlayerParty[gBattlerPartyIndexes[gActiveBattler]], MON_DATA_HP) == 0))
+        {
+            PlaySE(SE_FAILURE);
+            gSelectedMonPartyId = PARTY_SIZE;
+            if (!Ui_OpenBattleParty())
+                VitaUI_Open(VITA_UI_SEC_POKEMON);
+            return;
+        }
+#endif
         if (gPartyMenuUseExitCallback == TRUE)
             BtlController_EmitChosenMonReturnValue(B_COMM_TO_ENGINE, gSelectedMonPartyId, gBattlePartyCurrentOrder);
         else

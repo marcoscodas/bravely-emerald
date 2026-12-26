@@ -1,0 +1,12 @@
+{
+  "name": "Bravely Emerald",
+  "short_name": "Bravely Emerald",
+  "description": "The HD-2D Emerald port in your browser, with the game data taken from your own ROM.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "fullscreen",
+  "orientation": "any",
+  "background_color": "#000000",
+  "theme_color": "#0b6b3a",
+  "icons": [{ "src": "favicon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any" }]
+}

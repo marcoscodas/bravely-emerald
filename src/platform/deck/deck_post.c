@@ -9,6 +9,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef PLATFORM_WEB
+#include "../web/web_deck.h"
+#endif
 
 // ---- Presets (Decision 2: Medium "faithful plus", High stronger). Starting values, tuned in Task 5.
 typedef struct
@@ -140,6 +143,9 @@ static const char kAoFs[] =
     "uniform vec4 uP;\n"          // radius, thickness, fade start, fade end (world units)
     "uniform vec2 uQ;\n"          // slice directions (max 3), steps per side (max 6)
     "uniform float uPow;\n"       // exponent on the occlusion
+#ifdef PLATFORM_WEB
+    "uniform vec4 uUp;\n"         // xyz the world's up in view space, w 1 = only surfaces facing up (rooms)
+#endif
     "varying vec2 vPos;\n"
     "float linZ(float d) { return 2.0 * uZ.x * uZ.y / (uZ.y + uZ.x - (2.0 * d - 1.0) * (uZ.y - uZ.x)); }\n"
     "vec3 viewPos(vec2 uv, float d) { return vec3((uv * 2.0 - 1.0) * vec2(uProj.y * uProj.x, uProj.x) * linZ(d), -linZ(d)); }\n"
@@ -214,6 +220,11 @@ static const char kAoFs[] =
     "    }\n"
     "    ao = clamp(ao / uQ.x, 0.0, 1.0);\n"
     "    ao = pow(ao, uPow);\n"
+#ifdef PLATFORM_WEB
+    // Rooms: contact shadows on the floor only. On the walls the occlusion of the furniture in front left dark halos
+    // that moved with the camera; the floor keeps the shade along the walls and under the furniture and the people.
+    "    if (uUp.w > 0.5) ao = mix(1.0, ao, smoothstep(0.55, 0.85, abs(dot(N, uUp.xyz))));\n"
+#endif
     "    ao = mix(ao, 1.0, smoothstep(uP.z, uP.w, -P.z));\n"
     "    gl_FragColor = vec4(vec3(ao), 1.0);\n"
     "}\n";
@@ -319,6 +330,10 @@ static const char kCompositeBody[] =
     "uniform mat4 uCamInv; // camera clip -> world (cloud shadows)\n"
     "uniform float uWinRays; // lit window light rays amount (0 = off)\n"
     "uniform float uWinSkew; // sideways lean of the rays per row, from the sun/moon screen direction\n"
+#ifdef PLATFORM_WEB
+    "uniform vec4 uVoid;   // rooms: x the animated backdrop's amount (0 off), y seconds, z its block size (fraction of the height)\n"
+    "uniform vec4 uRoom;   // rooms: x warm grade amount, y window light on the floor (daylight), z lamplight (night), 0 outdoors\n"
+#endif
     "uniform vec4 uCld;    // x strength (level x daylight x fade, 0 = off), y 1 = show the mask grey (DECK_CLOUDS_DEBUG), z seconds\n"
     "float cldH(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\n"
     "float cldN(vec2 p) {\n"
@@ -494,6 +509,44 @@ static const char kCompositeBody[] =
     "    gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);\n"
     "    return;\n"
     "#endif\n"
+#ifdef PLATFORM_WEB
+    // Rooms by day: sunlight from the windows on the floor. A floor pixel (its world height does not change a few rows up)
+    // looks up the screen for the pale blue glass of a window set in a wall above the floor, and takes a warm light
+    // patch where it finds one: the windows of the back wall cast their light down onto the floor in front of them.
+    "    if (uRoom.y > 0.0) {\n"
+    "        float rd = texture2D(uDepth, vPos).r;\n"
+    "        if (rd < 0.9999) {\n"
+    "            vec4 w0 = uCamInv * vec4(vPos * 2.0 - 1.0, rd * 2.0 - 1.0, 1.0);\n"
+    "            vec2 p1 = vPos + vec2(0.0, 0.008);\n"
+    "            vec4 w1 = uCamInv * vec4(p1 * 2.0 - 1.0, texture2D(uDepth, p1).r * 2.0 - 1.0, 1.0);\n"
+    "            float fy = w0.y / w0.w;\n"
+    "            float floorK = 1.0 - smoothstep(0.008, 0.03, abs(w1.y / w1.w - fy));\n"
+    "            if (floorK > 0.01) {\n"
+    "                float lit = 0.0;\n"
+    "                for (int col = -1; col <= 1; col += 2) {\n"
+    "                    for (int j = 1; j <= 10; j++) {\n"
+    "                        vec2 tp = vec2(sp.x + float(col) * 0.006 / uAspect, sp.y + float(j) * 0.022);\n"
+    "                        if (tp.y > 1.0) break;\n"
+    // glass is pale blue over a window's width: the taps a little to each side must be glass too (a cap or a sign is not)
+    "                        vec3 t = texture2D(uScene, tp).rgb;\n"
+    "                        vec3 tl = texture2D(uScene, tp - vec2(0.014 / uAspect, 0.0)).rgb;\n"
+    "                        vec3 tr = texture2D(uScene, tp + vec2(0.014 / uAspect, 0.0)).rgb;\n"
+    "                        float glass = smoothstep(0.08, 0.20, t.b - t.r) * smoothstep(0.55, 0.72, dot(t, vec3(0.299, 0.587, 0.114)))\n"
+    "                                    * smoothstep(0.06, 0.16, tl.b - tl.r) * smoothstep(0.06, 0.16, tr.b - tr.r);\n"
+    "                        if (glass > 0.01) {\n"
+    "                            float td = texture2D(uDepth, tp).r;\n"
+    "                            vec4 tw = uCamInv * vec4(tp * 2.0 - 1.0, td * 2.0 - 1.0, 1.0);\n"
+    "                            float up = tw.y / tw.w - fy;\n"
+    "                            lit = max(lit, glass * smoothstep(0.6, 1.2, up) * (1.0 - float(j) / 12.0));\n"
+    "                        }\n"
+    "                    }\n"
+    "                }\n"
+    "                lit *= floorK * uRoom.y;\n"
+    "                c = c * (1.0 + 0.55 * lit) + vec3(0.16, 0.12, 0.06) * lit;\n"
+    "            }\n"
+    "        }\n"
+    "    }\n"
+#endif
     // Window light rays: 3 fan columns x 8 taps going up the screen from the pixel; a tap that hits a warm bright (lit window) texel adds light,
     // weaker with distance. The facades face the camera, so the light spills down the screen and widens. Added before the bloom, like it.
     "    if (uWinRays > 0.0) {\n"
@@ -562,6 +615,40 @@ static const char kCompositeBody[] =
     "        vec3 g = mix(vec3(l), c * tint, uSaturation);\n"
     "        c = mix(c, g, uGradeAmt);\n"
     "    }\n"
+#if defined(PLATFORM_WEB)
+    // Rooms: the black around the room (nothing drawn there: the depth is the cleared one) becomes a slow
+    // swirl of greys in pixel blocks: polar twist, a few sine warps, three tones in soft bands.
+    "#if defined(POST_X) && !defined(POST_SHADEONLY)\n"
+    "    if (uVoid.x > 0.0 && texture2D(uDepth, sp).r >= 0.9999) {\n"
+    "        vec2 bsz = vec2(uVoid.z / uAspect, uVoid.z);\n"
+    "        vec2 q = ((floor(vPos / bsz) + 0.5) * bsz - 0.5) * vec2(uAspect, 1.0);\n"
+    "        float vt = uVoid.y;\n"
+    "        float vr = length(q);\n"
+    "        float va = atan(q.y, q.x) + 0.05 * vt - 2.6 * vr;\n"
+    "        vec2 vp = vec2(cos(va), sin(va)) * vr * 7.0;\n"
+    "        for (int i = 0; i < 4; i++) {\n"
+    "            float fi = float(i);\n"
+    "            vp += 0.55 * vec2(sin(vp.y * 0.9 + vt * 0.11 + fi * 1.7), cos(vp.x * 0.8 - vt * 0.09 + fi * 2.3));\n"
+    "        }\n"
+    "        float vk = 0.5 + 0.5 * sin(length(vp) * 0.9 - vt * 0.15);\n"
+    "        vec3 vg1 = vec3(0.075, 0.078, 0.090);\n"
+    "        vec3 vg2 = vec3(0.135, 0.140, 0.155);\n"
+    "        vec3 vg3 = vec3(0.215, 0.220, 0.235);\n"
+    "        vec3 vbg = vk < 0.5 ? mix(vg1, vg2, smoothstep(0.15, 0.5, vk)) : mix(vg2, vg3, smoothstep(0.5, 0.95, vk));\n"
+    "        c = mix(c, vbg, uVoid.x);\n"
+    "    }\n"
+    "#endif\n"
+    // Rooms: a homely grade, amber in the light and a cool touch in the shade, as a lit diorama.
+    "#ifdef POST_X\n"
+    "    if (uRoom.x > 0.0) {\n"
+    "        float rl = dot(c, vec3(0.299, 0.587, 0.114));\n"
+    "        c = mix(vec3(rl), c, 1.0 - 0.10 * uRoom.x);\n"   // softer colours, as the field's
+    "        vec3 rt = mix(vec3(0.96, 0.97, 1.03), vec3(1.04, 1.00, 0.92), smoothstep(0.15, 0.80, rl));\n"
+    "        c *= mix(vec3(1.0), rt, uRoom.x);\n"
+    "        c *= mix(vec3(1.0), vec3(0.86, 0.78, 0.66), uRoom.z);\n"   // night: lamplight, dimmer and warmer
+    "    }\n"
+    "#endif\n"
+#endif
     "    vec2 d = (vPos - 0.5) * vec2(uAspect, 1.0);\n"
     "    float v = 1.0 - smoothstep(0.35, 0.95, length(d));\n"
     "    c *= mix(1.0, v, uVignette);\n"
@@ -577,6 +664,10 @@ static bool CreateLut(void);
 static bool sXOk;      // the composite with POST_X built
 static bool sSunOk;    // the composite has the sun shadow resolve (POST_SUN)
 static GLint sCTiltB, sCBack, sCBF0, sCBF1, sCBF2, sCBF3;
+#ifdef PLATFORM_WEB
+static GLint sCVoid = -1;   // the composite's uVoid (rooms: the animated backdrop)
+static GLint sCRoom = -1;   // the composite's uRoom (rooms: warm grade, window light)
+#endif
 // The uniforms of the shadow terms (sun shadow resolve, cloud shadows, AO upsample): the composite and the shade pre-pass share them.
 typedef struct
 {
@@ -602,6 +693,9 @@ static GLint sCWinSkew;
 static float sWinRaysStr = 1.0f; // debug aid: env DECK_WINRAYS_STRENGTH (multiplier), DECK_WINRAYS_DEBUG=1 forces amount 1
 static int sWinRaysDbg = 0;
 static GLint sAoDepth, sAoZ, sAoProj, sAoTexel, sAoP, sAoQ, sAoPowU, sAoBlSrc, sAoBlDepth, sAoBlStep, sAoBlBias, sAoBlZ;
+#ifdef PLATFORM_WEB
+static GLint sAoUp = -1;   // the AO gather's uUp (rooms: floor only)
+#endif
 static DeckGlTarget sAo[2];  // half resolution occlusion and its blur scratch
 static bool sTiltOk;   // tilt-shift can run: POST_X composite and a depth texture on the scene target
 static bool sSizeWarned;
@@ -767,6 +861,10 @@ static bool BuildPrograms(void)
     FillShadowLocs(&sCSh, &sComposite);
     sCWinRays = DeckGl_Uniform(&sComposite, "uWinRays");
     sCWinSkew = DeckGl_Uniform(&sComposite, "uWinSkew");
+#ifdef PLATFORM_WEB
+    sCRoom = DeckGl_Uniform(&sComposite, "uRoom");
+    sCVoid = DeckGl_Uniform(&sComposite, "uVoid");
+#endif
     sCLut = DeckGl_Uniform(&sComposite, "uLut");
     sCLutOn = DeckGl_Uniform(&sComposite, "uLutOn");
     // The shade pre-pass is optional: without it the shadows stay in the composite (after the blur, the old look).
@@ -806,6 +904,9 @@ static bool BuildPrograms(void)
         sAoP = DeckGl_Uniform(&sAoGather, "uP");
         sAoQ = DeckGl_Uniform(&sAoGather, "uQ");
         sAoPowU = DeckGl_Uniform(&sAoGather, "uPow");
+#ifdef PLATFORM_WEB
+        sAoUp = DeckGl_Uniform(&sAoGather, "uUp");
+#endif
         sAoBlSrc = DeckGl_Uniform(&sAoBlur, "uSrc");
         sAoBlDepth = DeckGl_Uniform(&sAoBlur, "uDepth");
         sAoBlStep = DeckGl_Uniform(&sAoBlur, "uStep");
@@ -849,14 +950,62 @@ void DeckPost_Shutdown(void)
     DeckSunShadow_Shutdown();
 }
 
+#ifdef PLATFORM_WEB
+#define kRoomGrade 0.85f      // rooms: strength of the warm grade (uRoom.x)
+#define kRoomBloom 0.15f      // rooms: the least bloom, the weather gives none indoors
+#define kRoomVignette 0.55f   // rooms: the least vignette, a lit diorama
+#define WEB_MIN_SCENE_W 240   // the GBA's own width: below it the picture loses whole pixels
+#define WEB_SNAP_PERCENT 94  // a scene this close to the letterbox width takes its exact size
+#endif
+
 // Scene width by voxel_res: OFF and LOW 960, MEDIUM 1120, HIGH 1280 (AUTO follows voxel_quality); height keeps 960:544, even.
+#ifdef PLATFORM_WEB
+// Whether the scene being drawn is a room outside battle: small and cheap to draw, so on a phone it
+// gets the full resolution the screen shows, whatever the page's 3D Resolution setting.
+static bool sWebIndoorScene;
+#endif
+
 static void WantedSize(int *w, int *h)
 {
     static const int kWidth[3] = { 960, 1120, 1280 };
     const int lvl = DeckLevel(FAST_EXTRA_VOXEL_RES);
 
     *w = lvl < 0 ? DECK_BASE_W : kWidth[lvl];
+#ifdef PLATFORM_WEB
+    if (WebPlatform_GetRenderScale() > 0)
+    {
+        // On a phone the screen is smaller than the scene (it shows about 730 pixels across):
+        // drawing more pixels than it shows costs the GPU and adds nothing. Then the page's
+        // Resolution setting takes its share of that. Desktops never set it.
+        int winW = 0, winH = 0;
+        SDL_GL_GetDrawableSize(DeckVideo_GetWindow(), &winW, &winH);
+        const int shown = winH * DECK_BASE_W / DECK_BASE_H < winW ? winH * DECK_BASE_W / DECK_BASE_H : winW;
+        if (shown > 0 && shown < *w)
+            *w = shown;
+        const int scale = sWebIndoorScene ? 100 : WebPlatform_GetRenderScale();
+        *w = (*w * scale / 100) & ~1;
+        if (*w < WEB_MIN_SCENE_W)
+            *w = WEB_MIN_SCENE_W;
+        // Within a few pixels of the letterbox the composite would resample almost but not
+        // exactly 1:1 (724x412 into 727x411): the fine dot pattern of the ground then beats
+        // against the screen rows as horizontal stripes. Take the letterbox size itself.
+        int vx, vy, vw, vh;
+        DeckVideo_GetViewport(&vx, &vy, &vw, &vh);
+        if (shown > 0 && shown < DECK_BASE_W && vw > 0 && *w * 100 >= vw * WEB_SNAP_PERCENT)
+        {
+            *w = vw;
+            *h = vh;
+            WebPerf_Set(WEB_PERF_SCENE_W, *w);
+            WebPerf_Set(WEB_PERF_SCENE_H, *h);
+            return;
+        }
+    }
+#endif
     *h = (((*w * DECK_BASE_H + DECK_BASE_W - 1) / DECK_BASE_W) + 1) & ~1;
+#ifdef PLATFORM_WEB
+    WebPerf_Set(WEB_PERF_SCENE_W, *w);
+    WebPerf_Set(WEB_PERF_SCENE_H, *h);
+#endif
 }
 
 static bool CreateTargets(int w, int h)
@@ -1004,6 +1153,9 @@ bool DeckPost_WantScene(int renderW, int renderH, bool indoor, bool battle)
         sSizeWarned = true;
         return false;
     }
+#ifdef PLATFORM_WEB
+    sWebIndoorScene = indoor && !battle;
+#endif
     ApplyWantedSize();
     if (!sReady)
         return false;
@@ -1096,7 +1248,7 @@ static bool CreateLut(void)
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGB8, 256, 16, 0, GL_RGB, GL_UNSIGNED_BYTE, NULL);
+    glTexImage2D(GL_TEXTURE_2D, 0, DECK_GL_RGB8, 256, 16, 0, GL_RGB, GL_UNSIGNED_BYTE, NULL);
     glBindTexture(GL_TEXTURE_2D, (GLuint)prevTex);
     DeckGl_ActiveTexture(GL_TEXTURE0);
     return sLutTex != 0;
@@ -1181,14 +1333,24 @@ void DeckPost_Run(const DeckPostFrame *in)
     const float blurMul = cfg.blurLvl >= 0 ? kBlurMul[cfg.blurLvl] : 0.0f;
     const float keep = 1.0f - Clamp01(in->fade);
     const bool doBloom = cfg.bloom && in->bloom > 0.0f && bloomGain > 0.0f;
+#ifdef PLATFORM_WEB
+    // Rooms get the field's tilt-shift: the same focus band, so a house looks like the town outside.
+    const bool room = in->indoor && !in->battle;
+    const bool doTilt = cfg.tilt && sTiltOk && in->focusDist > 0.0f;
+#else
     const bool doTilt = cfg.tilt && sTiltOk && (!in->indoor || scene) && in->focusDist > 0.0f; // replaces the band blur
+#endif
     const bool doLut = cfg.lut && sLutOk;
     const float shaftAmt = in->sunAmount + in->moonAmount;
     const bool doShafts = cfg.shafts && sShaftOk && shaftAmt > 0.01f;
     const bool doBlur = cfg.blur && !in->indoor && !doTilt;
     const bool doClouds = cfg.clouds && sTiltOk && in->haveInvVP && !in->indoor && keep > 0.01f && (in->cloudAmount > 0.01f || sCloudDbg);
     const float winRays = (sTiltOk && !in->indoor && !in->battle && keep > 0.01f) ? (sWinRaysDbg ? 1.0f : Clamp01(in->winRaysAmount * 0.85f) * keep) * sWinRaysStr : 0.0f;
-    const bool doAo = cfg.ao &&AoUsable() && in->tanHalfFov > 0.0f && keep > 0.01f;
+    bool doAo = cfg.ao &&AoUsable() && in->tanHalfFov > 0.0f && keep > 0.01f;
+#ifdef PLATFORM_WEB
+    // Rooms keep their ambient occlusion on the floor only (uUp in the gather): the halos it left on the
+    // walls behind the furniture, which moved with the camera, do not come back.
+#endif
     const DeckSunResolve *const sun = (cfg.sun && sSunOk && in->sun != NULL && in->sun->active) ? in->sun : NULL;
     float shadow[3], high[3];
     static int sAoDbg = -1; // debug aid: env DECK_AO_DEBUG=1 shows the raw occlusion as grey (screenshots)
@@ -1302,6 +1464,9 @@ void DeckPost_Run(const DeckPostFrame *in)
         DeckGl_Set4f(sAoP, kAoRadius[cfg.aoLvl] * sAoRadMul, sAoThick, kAoFadeStart, kAoFadeEnd);
         DeckGl_Set2f(sAoQ, sAoDirsOv > 0 ? (float)sAoDirsOv : kAoDirs[cfg.aoLvl], sAoStepsOv > 0 ? (float)sAoStepsOv : kAoSteps[cfg.aoLvl]);
         DeckGl_Set1f(sAoPowU, sAoPow);
+#ifdef PLATFORM_WEB
+        DeckGl_Set4f(sAoUp, in->viewUp[0], in->viewUp[1], in->viewUp[2], in->indoor ? 1.0f : 0.0f);
+#endif
         DrawQuad();
         if (sAoBlurOv != 0)
         {
@@ -1367,8 +1532,17 @@ void DeckPost_Run(const DeckPostFrame *in)
     BindTex(0, sceneTex);   // the shaded picture when the pre-pass ran (it also feeds the blur copy and the window ray taps)
     // 960: one texel per logical pixel, NEAREST keeps the pixel art sharp. 1120 and 1280 are not integer multiples
     // of the letterbox rect, NEAREST would shimmer on diagonal edges: LINEAR (the target is near 1:1 on the Deck).
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, sScene.w == DECK_BASE_W ? GL_NEAREST : GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, sScene.w == DECK_BASE_W ? GL_NEAREST : GL_LINEAR);
+    bool exact = sScene.w == DECK_BASE_W;
+#ifdef PLATFORM_WEB
+    {
+        // A scene sized to the letterbox (see WantedSize) is copied texel for pixel.
+        int vx, vy, vw, vh;
+        DeckVideo_GetViewport(&vx, &vy, &vw, &vh);
+        exact = exact || (sScene.w == vw && sScene.h == vh);
+    }
+#endif
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, exact ? GL_NEAREST : GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, exact ? GL_NEAREST : GL_LINEAR);
     float wgt[3];
     GradeTints(in->daylight, in->glow, shadow, high, wgt);
     DeckGl_UseProgram(&sComposite);
@@ -1406,11 +1580,20 @@ void DeckPost_Run(const DeckPostFrame *in)
     }
     {
         const int tl = doTilt ? cfg.tiltLvl : 0;
-        DeckGl_Set4f(sCTilt, doTilt ? 1.0f : 0.0f, in->focusDist, kTiltRadius[tl] * (scene ? kSceneTiltRadius : 1.0f), kTiltTaps[tl]);
-        DeckGl_Set2f(sCTiltB, scene ? kSceneBandA : 0.06f, scene ? kSceneBandB : 0.40f);
+        const bool gentle = scene;
+        DeckGl_Set4f(sCTilt, doTilt ? 1.0f : 0.0f, in->focusDist, kTiltRadius[tl] * (gentle ? kSceneTiltRadius : 1.0f), kTiltTaps[tl]);
+        DeckGl_Set2f(sCTiltB, gentle ? kSceneBandA : 0.06f, gentle ? kSceneBandB : 0.40f);
         DeckGl_Set2f(sCZ, in->zNear, in->zFar);
     }
+#ifdef PLATFORM_WEB
+    // Rooms: a soft glow on the light (lamps, the sunlit floor) even where the weather gives none indoors.
+    DeckGl_Set1f(sCBloomAmt, (cfg.bloom && bloomGain > 0.0f) ? (room ? (in->bloom > kRoomBloom ? in->bloom : kRoomBloom) : (doBloom ? in->bloom : 0.0f)) * bloomGain * keep : 0.0f);
+    DeckGl_Set4f(sCVoid, room ? keep : 0.0f, in->time, 1.0f / 160.0f, 0.0f);
+    DeckGl_Set4f(sCRoom, room ? kRoomGrade * keep : 0.0f, room ? Clamp01((in->roomDaylight - 0.25f) / 0.35f) * keep : 0.0f,
+                 room ? (1.0f - Clamp01((in->roomDaylight - 0.15f) / 0.35f)) * keep : 0.0f, 0.0f);
+#else
     DeckGl_Set1f(sCBloomAmt, doBloom ? in->bloom * bloomGain * keep : 0.0f);
+#endif
     DeckGl_Set1f(sCBlurOn, doBlur ? 1.0f : 0.0f);
     DeckGl_Set2f(sCBack, doBack ? keep : 0.0f, doBack ? kBackDim[backLvl] * keep : ((scene && cfg.dimLvl >= 0) ? kSceneDim[cfg.sceneLvl] * keep : 0.0f));
     if (in->battle && in->bfxOn)
@@ -1435,7 +1618,11 @@ void DeckPost_Run(const DeckPostFrame *in)
     DeckGl_Set3f(sCShadow, shadow[0], shadow[1], shadow[2]);
     DeckGl_Set3f(sCHigh, high[0], high[1], high[2]);
     DeckGl_Set1f(sCSat, pr->saturation);
+#ifdef PLATFORM_WEB
+    DeckGl_Set1f(sCVignette, cfg.grade ? (room && pr->vignette < kRoomVignette ? kRoomVignette : pr->vignette) * keep : 0.0f);
+#else
     DeckGl_Set1f(sCVignette, cfg.grade ? pr->vignette * keep : 0.0f);
+#endif
     DeckGl_Set1f(sCAspect, (float)in->renderW / (float)in->renderH);
     DrawQuad();
 

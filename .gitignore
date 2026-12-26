@@ -42,6 +42,8 @@ prefabs.json
 *.sym
 *.js
 !/design/stitch/_shared/*.js
+!/web/src/*.js
+!/src/platform/web/*.js
 /pokeemerald-*.png
 /pokeemerald_modern-*.png
 /pc-border-template-1280x720.png
@@ -66,6 +68,11 @@ logs/
 build-ninja/
 /build-en/
 /build-es/
+/build-web/
+/build-web3d/
+# The Spanish builds also hold the overlay read from the ROM (tools/l10n/stage_spanish.py).
+/build-web-es/
+/build-web3d-es/
 /build-win-es/
 /dist-es/
 

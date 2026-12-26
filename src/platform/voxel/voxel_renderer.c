@@ -677,6 +677,12 @@ static bool Frustum_ChunkInViewAhead(int32_t cx, int32_t cy, float aheadX, float
 }
 
 // Update frustum planes based on camera position and FOV
+#ifdef PLATFORM_WEB
+// The frame's view-projection and camera right axis (UpdateFrustumPlanes), for Flash's darkness.
+static float sWebViewProj[16];
+static float sWebSide[3];
+#endif
+
 static void UpdateFrustumPlanes(void)
 {
     float f = 1.0f / tanf(sCamera.fov * (3.14159265f / 360.0f));
@@ -715,6 +721,12 @@ static void UpdateFrustumPlanes(void)
     float mvp[16];
     Matrix4_Multiply(mvp, proj, view);
     ExtractFrustumPlanes(mvp);
+#ifdef PLATFORM_WEB
+    memcpy(sWebViewProj, mvp, sizeof(sWebViewProj));
+    sWebSide[0] = side[0];
+    sWebSide[1] = side[1];
+    sWebSide[2] = side[2];
+#endif
 }
 
 // ---- GL Math Helpers ----
@@ -5386,6 +5398,55 @@ static void Pass_Entities(void)
 
         // Reversed-depth flat warm-ivory silhouette when occluded behind 3D roofs or tree crowns (ctr_voxel.c:L8798)
         int32_t playerFirst = VoxelEntities_PlayerVertexFirst();
+#ifdef PLATFORM_WEB
+        // Web: every character card (NPCs and the follower too) gets the silhouette, so people hidden behind a
+        // building stay findable. The others are fainter than the player's, which is drawn last, on top.
+        {
+            enum { SIL_MAX = 16 * 6 * 2 };
+            static VoxelGlVertex sOthers[SIL_MAX];
+            uint32_t cFirst = 0, cEnd = 0, n = 0;
+            VoxelEntities_CharacterRange(&cFirst, &cEnd);
+            if (cEnd > sEntityGlCount) cEnd = sEntityGlCount;
+            for (uint32_t v = cFirst; v + 6 <= cEnd && n + 6 <= SIL_MAX; v += 6)
+            {
+                if (playerFirst >= 0 && v == (uint32_t)playerFirst)
+                    continue;
+                for (uint32_t k = 0; k < 6; ++k)
+                {
+                    VoxelGlVertex s = sEntityGlVerts[v + k];
+                    s.r = 240;
+                    s.g = 232;
+                    s.b = 216;
+                    s.a = (uint8_t)((uint32_t)s.a * 120u / 255u);
+                    sOthers[n++] = s;
+                }
+            }
+            if (n > 0)
+            {
+                glDepthFunc(GL_GREATER);
+                glDepthMask(GL_FALSE);
+                glEnable(GL_BLEND);
+                glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+                glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_COMBINE);
+                glTexEnvi(GL_TEXTURE_ENV, GL_COMBINE_RGB, GL_REPLACE);
+                glTexEnvi(GL_TEXTURE_ENV, GL_SRC0_RGB, GL_PRIMARY_COLOR);
+                glTexEnvi(GL_TEXTURE_ENV, GL_OPERAND0_RGB, GL_SRC_COLOR);
+                glTexEnvi(GL_TEXTURE_ENV, GL_COMBINE_ALPHA, GL_MODULATE);
+                glTexEnvi(GL_TEXTURE_ENV, GL_SRC0_ALPHA, GL_TEXTURE);
+                glTexEnvi(GL_TEXTURE_ENV, GL_OPERAND0_ALPHA, GL_SRC_ALPHA);
+                glTexEnvi(GL_TEXTURE_ENV, GL_SRC1_ALPHA, GL_PRIMARY_COLOR);
+                glTexEnvi(GL_TEXTURE_ENV, GL_OPERAND1_ALPHA, GL_SRC_ALPHA);
+                glVertexPointer(3, GL_FLOAT, sizeof(VoxelGlVertex), &sOthers[0].x);
+                glTexCoordPointer(2, GL_FLOAT, sizeof(VoxelGlVertex), &sOthers[0].u);
+                glColorPointer(4, GL_UNSIGNED_BYTE, sizeof(VoxelGlVertex), &sOthers[0].r);
+                glDrawArrays(GL_TRIANGLES, 0, (GLsizei)n);
+                glTexEnvi(GL_TEXTURE_ENV, GL_TEXTURE_ENV_MODE, GL_MODULATE);
+                glDisable(GL_BLEND);
+                glDepthMask(GL_TRUE);
+                glDepthFunc(GL_LEQUAL);
+            }
+        }
+#endif
         if (playerFirst >= 0 && (uint32_t)(playerFirst + 6) <= sEntityGlCount)
         {
             VoxelGlVertex silVerts[6];
@@ -5689,6 +5750,102 @@ static void Pass_Atmosphere3D(const VoxelFrame *const f)
     }
 }
 
+#ifdef PLATFORM_WEB
+// A world point to the 2D pass's coordinates (0..1, y down). False behind the camera.
+static bool WebProjectToScreen(float x, float y, float z, float *sx, float *sy)
+{
+    const float *m = sWebViewProj;
+    const float cx = m[0] * x + m[4] * y + m[8] * z + m[12];
+    const float cy = m[1] * x + m[5] * y + m[9] * z + m[13];
+    const float cw = m[3] * x + m[7] * y + m[11] * z + m[15];
+    if (cw <= 0.001f)
+        return false;
+    *sx = (cx / cw + 1.0f) * 0.5f;
+    *sy = (1.0f - cy / cw) * 0.5f;
+    return true;
+}
+
+// The darkness of a cave that needs Flash (field_screen_effect.c): black outside a circle round the
+// player, the GBA's radius (sFlashLevelToRadius, 16 pixels a tile) measured in tiles at the player,
+// with a soft rim. Using Flash widens it the way the GBA's AnimateFlash does.
+static void DrawFlashDarkness(const VoxelFrame *const f)
+{
+    static const u16 kRadius[] = { 200, 72, 64, 56, 48, 40, 32, 24, 0 };
+    static float sRadius = -1.0f;   // GBA pixels, eased toward the level's
+    const u8 level = gSaveBlock1Ptr != NULL ? gSaveBlock1Ptr->flashLevel : 0;
+
+    if (level == 0 || level >= ARRAY_COUNT(kRadius) || f->inBattle3D)
+    {
+        sRadius = -1.0f;
+        return;
+    }
+    const float target = (float)kRadius[level];
+    if (sRadius < 0.0f || f->fadeAmount > 0.9f)
+        sRadius = target;
+    else if (sRadius < target)
+        sRadius = fminf(target, sRadius + 1.0f);
+    else if (sRadius > target)
+        sRadius = fmaxf(target, sRadius - 1.0f);
+
+    // The centre: the player's card, else the camera's target.
+    float px = sCamera.targetX, py = sCamera.targetY, pz = sCamera.targetZ;
+    const int32_t first = VoxelEntities_PlayerVertexFirst();
+    if (first >= 0 && (uint32_t)(first + 6) <= sEntityGlCount)
+    {
+        px = py = pz = 0.0f;
+        for (int32_t k = 0; k < 6; ++k)
+        {
+            px += sEntityGlVerts[first + k].x;
+            py += sEntityGlVerts[first + k].y;
+            pz += sEntityGlVerts[first + k].z;
+        }
+        px /= 6.0f;
+        py /= 6.0f;
+        pz /= 6.0f;
+    }
+    float cx, cy, ex, ey;
+    if (!WebProjectToScreen(px, py, pz, &cx, &cy)
+        || !WebProjectToScreen(px + sWebSide[0], py + sWebSide[1], pz + sWebSide[2], &ex, &ey))
+        return;
+    const float tilePx = sqrtf((ex - cx) * (ex - cx) * 960.0f * 960.0f + (ey - cy) * (ey - cy) * 544.0f * 544.0f);
+    const float outerPx = sRadius / 16.0f * tilePx;
+    const float innerPx = fmaxf(0.0f, outerPx - 0.75f * tilePx);
+    const float farPx = 2400.0f;
+
+    enum { SEG = 64 };
+    uint32_t n = 0;
+    for (int32_t i = 0; i < SEG; ++i)
+    {
+        const float a0 = (float)i * (6.2831853f / SEG), a1 = (float)(i + 1) * (6.2831853f / SEG);
+        const float c0 = cosf(a0), s0 = sinf(a0), c1 = cosf(a1), s1 = sinf(a1);
+        const float r[3] = { innerPx, outerPx, farPx };
+        const uint8_t al[3] = { 0, 255, 255 };
+        for (int32_t ring = 0; ring < 2; ++ring)
+        {
+            const float ra = r[ring], rb = r[ring + 1];
+            const float x00 = cx + c0 * ra / 960.0f, y00 = cy + s0 * ra / 544.0f;
+            const float x01 = cx + c1 * ra / 960.0f, y01 = cy + s1 * ra / 544.0f;
+            const float x10 = cx + c0 * rb / 960.0f, y10 = cy + s0 * rb / 544.0f;
+            const float x11 = cx + c1 * rb / 960.0f, y11 = cy + s1 * rb / 544.0f;
+            PushFlatVertex2D(&n, x00, y00, 2, 2, 6, al[ring]);
+            PushFlatVertex2D(&n, x10, y10, 2, 2, 6, al[ring + 1]);
+            PushFlatVertex2D(&n, x11, y11, 2, 2, 6, al[ring + 1]);
+            PushFlatVertex2D(&n, x00, y00, 2, 2, 6, al[ring]);
+            PushFlatVertex2D(&n, x11, y11, 2, 2, 6, al[ring + 1]);
+            PushFlatVertex2D(&n, x01, y01, 2, 2, 6, al[ring]);
+        }
+    }
+    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
+    glEnableClientState(GL_VERTEX_ARRAY);
+    glEnableClientState(GL_COLOR_ARRAY);
+    glVertexPointer(3, GL_FLOAT, sizeof(VoxelGlVertex), &sBatchGlVerts[0].x);
+    glColorPointer(4, GL_UNSIGNED_BYTE, sizeof(VoxelGlVertex), &sBatchGlVerts[0].r);
+    glDrawArrays(GL_TRIANGLES, 0, (GLsizei)n);
+    glDisableClientState(GL_COLOR_ARRAY);
+    glDisableClientState(GL_VERTEX_ARRAY);
+}
+#endif
+
 // Pass 5.9: 2D atmosphere: sun rays, lightning, cave gloom, and moonlight merged with the
 // screen fade. Weather and day/night tint and haze are already baked per vertex, so a clear
 // day draws no fullscreen quad here.
@@ -5769,6 +5926,10 @@ static void Pass_Atmosphere2D(const VoxelFrame *const f)
         glDisableClientState(GL_COLOR_ARRAY);
         glDisableClientState(GL_VERTEX_ARRAY);
     }
+
+#ifdef PLATFORM_WEB
+    DrawFlashDarkness(f);
+#endif
 
     // 4. Single Merged Moonlight + Screen Fade Overlay (VitaDayNight_Moonlight merges both in one pass)
     {
@@ -6109,6 +6270,40 @@ static void Pass_DeckPost(const VoxelFrame *const f)
         const float fx = sCamera.targetX - sCamera.x, fy = sCamera.targetY - sCamera.y, fz = sCamera.targetZ - sCamera.z;
         in.focusDist = sqrtf(fx * fx + fy * fy + fz * fz); // the target sits on the view axis: its view depth
     }
+#ifdef PLATFORM_WEB
+    {
+        // The world's up in view space (rooms: contact shadows on the floor only): the camera's right, up and back axes'
+        // y components. The camera never rolls: right is level.
+        float fx = sCamera.targetX - sCamera.x, fy = sCamera.targetY - sCamera.y, fz = sCamera.targetZ - sCamera.z;
+        const float fl = sqrtf(fx * fx + fy * fy + fz * fz);
+
+        if (fl > 1.0e-6f)
+        {
+            fx /= fl;
+            fy /= fl;
+            fz /= fl;
+        }
+        {
+            // right = forward x worldUp = (-fz, 0, fx) normalised; up = right x forward
+            const float rl = sqrtf(fx * fx + fz * fz);
+            const float rx = rl > 1.0e-6f ? -fz / rl : 1.0f, rz = rl > 1.0e-6f ? fx / rl : 0.0f;
+            const float uy = rz * fx - rx * fz;   // (right x forward).y
+
+            in.viewUp[0] = 0.0f;                  // right.y: level
+            in.viewUp[1] = uy;
+            in.viewUp[2] = -fy;                   // back axis = -forward
+        }
+        // Indoors the day/night light is held at noon (VitaGame_IsOutdoor); the clock still runs: read it, for the
+        // sun on the floor by day and the lamplight at night.
+        {
+            unsigned secs = 0, rate = 0;
+
+            in.roomDaylight = 1.0f;
+            if (VitaExtras_GetFast(FAST_EXTRA_DAY_NIGHT) == 1 && VitaDayNight_Time(&secs, &rate))
+                in.roomDaylight = VitaDayNight_At(secs * 1000u).daylight;
+        }
+    }
+#endif
     in.dofTopRows = VOXEL_DOF_TOP_ROWS;
     in.dofBottomRows = VOXEL_DOF_BOTTOM_ROWS;
     in.dofTopAlpha = VOXEL_DOF_TOP_ALPHA;

@@ -1,0 +1,7 @@
+node_modules/
+test-results/
+playwright-report/
+engine/
+offsets/emerald.json
+engine-es/
+offsets/emerald-es.json

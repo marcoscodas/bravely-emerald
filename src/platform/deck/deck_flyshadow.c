@@ -13,6 +13,9 @@
 #include "constants/map_groups.h"
 #include "constants/map_types.h"
 #include "constants/species.h"
+#ifdef PLATFORM_WEB
+#include "../web/web_state.h"
+#endif
 
 #define LAYERS 3
 #define MAX_SHADOWS 2
@@ -613,3 +616,18 @@ void DeckFlyShadow_Emit(float groundY)
     if (cull)
         glEnable(GL_CULL_FACE);
 }
+
+#ifdef PLATFORM_WEB
+// Quick load of the web build (web/web_state.h): deletes this cache's GPU objects when `release`
+// is set, then forgets them so they are made again when next needed.
+void DeckFlyShadow_WebForgetGpu(bool release)
+{
+    for (int i = 0; i < MAX_SHADOWS; ++i)
+    {
+        if (release && sTex[i] != 0)
+            glDeleteTextures(1, &sTex[i]);
+        sTex[i] = 0;
+        sShadow[i].live = false;   // a shadow in flight has no texture now: it is dropped
+    }
+}
+#endif

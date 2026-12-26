@@ -340,6 +340,27 @@ bool VitaUiOptions_Update(const VitaUiInput *in)
     sCursor[sTab] = cur;
     if (cur < sScroll[sTab]) sScroll[sTab] = cur;
     if (cur >= sScroll[sTab] + 6) sScroll[sTab] = cur - 5;
+#ifdef PLATFORM_WEB
+    {
+        // A finger dragged over the rows scrolls them a row (25 UI pixels) at a time; the cursor
+        // stays on a row that shows.
+        static int32_t sDragPx;
+        if (in->dragging && in->touchY >= 40)
+        {
+            const int32_t before = sScroll[sTab];
+            sDragPx -= in->dragDy;
+            while (sDragPx >= 25 && sScroll[sTab] + 6 < rowCount) { sScroll[sTab]++; sDragPx -= 25; }
+            while (sDragPx <= -25 && sScroll[sTab] > 0) { sScroll[sTab]--; sDragPx += 25; }
+            if (cur < sScroll[sTab]) cur = sScroll[sTab];
+            if (cur > sScroll[sTab] + 5) cur = sScroll[sTab] + 5;
+            if (cur != sCursor[sTab] || sScroll[sTab] != before)
+                changed = true;
+            sCursor[sTab] = cur;
+        }
+        else if (!in->touched)
+            sDragPx = 0;
+    }
+#endif
 
     // Touch row hit
     int32_t stepDir = 0;

@@ -1,4 +1,5 @@
 #include <stdint.h>
+#include <stdlib.h>
 #include "vita_ui_internal.h"
 #include "platform/vita_daynight.h"
 #include "platform/vita_extras.h"
@@ -57,6 +58,12 @@ static enum VitaUiSection sActiveSec = VITA_UI_SEC_MAP;
 
 static uint32_t sPrevButtons = 0;
 static bool sPrevTouched = false;
+#ifdef PLATFORM_WEB
+// A tap needs a press that began with the menu open. Opening sets sPrevTouched (to swallow the touch
+// that opened it), which alone would make the first frame without a touch a tap at the last point
+// touched, often the dock: in a battle that closed the party or bag at once.
+static bool sTapArmed = false;
+#endif
 static uint32_t sAnimTick = 0;
 static uint8_t sBlinkPhase = 0;
 
@@ -313,6 +320,9 @@ void VitaUI_Open(enum VitaUiSection section)
         sIsOpen = true;
         sPrevButtons = ~0U;
         sPrevTouched = true;
+#ifdef PLATFORM_WEB
+        sTapArmed = false;
+#endif
         PlaySE(SE_WIN_OPEN);
     }
     EnterSection(section, false, 0, ITEM_NONE);
@@ -325,6 +335,9 @@ void VitaUI_OpenStandaloneOptions(void)
     sIsOpen = true;
     sPrevButtons = ~0U;
     sPrevTouched = true;
+#ifdef PLATFORM_WEB
+    sTapArmed = false;
+#endif
     PlaySE(SE_WIN_OPEN);
     EnterSection(VITA_UI_SEC_OPTIONS, false, 0, ITEM_NONE);
 }
@@ -547,6 +560,45 @@ bool VitaUI_Update(const uint32_t buttons)
     in.touchPressed = touched && !sPrevTouched;
     in.touchX = tx;
     in.touchY = ty;
+    in.dragging = false;
+    in.dragDy = 0;
+#ifdef PLATFORM_WEB
+    {
+        // On a touch screen a press is a tap only once the finger lifts without sliding; a finger
+        // that slides drags (lists scroll) and presses nothing. The screens read touchPressed as
+        // the tap, at the point where the finger lifted.
+        static int32_t sDownX, sDownY, sLastX, sLastY;
+        static bool sDragging;
+        bool tap = false;
+        if (touched && !sPrevTouched)
+        {
+            sTapArmed = true;
+            sDownX = sLastX = tx;
+            sDownY = sLastY = ty;
+            sDragging = false;
+        }
+        if (touched)
+        {
+            if (!sDragging && (abs(tx - sDownX) > VITA_UI_DRAG_PX || abs(ty - sDownY) > VITA_UI_DRAG_PX))
+                sDragging = true;
+            if (sDragging)
+                in.dragDy = ty - sLastY;
+            sLastX = tx;
+            sLastY = ty;
+        }
+        else if (sPrevTouched && !sDragging && sTapArmed)
+            tap = true;
+        if (!touched)
+            sTapArmed = false;
+        in.dragging = touched && sDragging;
+        in.touchPressed = tap;
+        if (tap)
+        {
+            in.touchX = sLastX;
+            in.touchY = sLastY;
+        }
+    }
+#endif
     in.blinkPhase = sBlinkPhase;
     in.animTick = sAnimTick;
 
@@ -1007,8 +1059,14 @@ static void RenderSaveScreen(uint16_t *dst, const size_t pitch)
     }
     else if (sSaveState == 1)
     {
+#ifdef PLATFORM_WEB
+        // The save lives in the browser (IndexedDB), not on a memory card
+        VitaUiArt_DrawStrAsciiCenter(dst, pitch, &sFullClip, VITA_FONT_SMALL,
+                                     VITA_L10N("SAVED IN THIS BROWSER!", "¡PARTIDA GUARDADA!"), 160, 140, UI_HP_GREEN, VITA_UI_NO_SHADOW);
+#else
         VitaUiArt_DrawStrAsciiCenter(dst, pitch, &sFullClip, VITA_FONT_SMALL,
                                      VITA_L10N("SAVED TO UX0:DATA/POKEVITA/!", "¡PARTIDA GUARDADA!"), 160, 140, UI_HP_GREEN, VITA_UI_NO_SHADOW);
+#endif
     }
 
     VitaUiPlate_Draw(dst, pitch, &sFullClip, 64, 168, 192, 28, 4, kPlateSage, VITA_PLATE_FOCUS, sBlinkPhase, 0);

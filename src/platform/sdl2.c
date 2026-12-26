@@ -6,7 +6,9 @@
 
 
 #include <SDL2/SDL.h>
+#ifndef PLATFORM_WEB
 #include <SDL2/SDL_image.h>
+#endif
 #ifdef PLATFORM_WINDOWS
 #include <direct.h>
 #endif
@@ -67,6 +69,13 @@ static int32_t sFrameTextureIndex;
 #include "voxel/voxel_renderer.h"
 #include "voxel/voxel_world.h"
 #include "voxel/voxel_battle.h"
+#endif
+#ifdef PLATFORM_WEB
+// One thread in a page: the game runs on a fiber that the main loop resumes for each frame
+#include "web/web_deck.h"
+#include "web/web_state.h"
+#include "web/web_audio.h"
+#include <math.h>
 #endif
 
 #include "platform/vita_daynight.h"
@@ -227,6 +236,62 @@ static GLuint sNativeUiTexture = 0;
 static bool sNativeUiTextureAllocated = false;
 static int32_t sCachedUiFilter = -1;
 
+#if defined(PLATFORM_WEB) && defined(PLATFORM_DECK)
+#include "deck/deck_gl_shader.h"
+// SHARP (filter 2) on the web: the menu canvas is first enlarged by a whole number with hard
+// pixels into a target, and that is drawn to the screen bilinear. Edges stay crisp and pixels
+// even, where plain BILINEAR blurs them and NEAREST makes them uneven at a ratio such as 1.7.
+static DeckGlTarget sSharpUi;
+
+static GLuint SharpUiTexture(GLuint src, int32_t srcW, int32_t srcH, float quadShare)
+{
+    int drawW = 0, drawH = 0;
+    SDL_GL_GetDrawableSize(DeckVideo_GetWindow(), &drawW, &drawH);
+    int32_t k = (int32_t)((float)drawW * quadShare / (float)srcW + 0.999f);
+    if (k < 2) k = 2;
+    if (k > 4) k = 4;
+    if (sSharpUi.fbo == 0 || sSharpUi.w != srcW * k)
+    {
+        if (sSharpUi.fbo != 0)
+            DeckGl_DeleteTarget(&sSharpUi);
+        if (!DeckGl_CreateTarget(&sSharpUi, srcW * k, srcH * k, DECK_GL_DEPTH_NONE, GL_LINEAR))
+        {
+            DeckGl_DeleteTarget(&sSharpUi);
+            return src;
+        }
+    }
+    GLint prevFbo = 0, prevViewport[4];
+    glGetIntegerv(GL_FRAMEBUFFER_BINDING, &prevFbo);
+    glGetIntegerv(GL_VIEWPORT, prevViewport);
+    glBindFramebuffer(GL_FRAMEBUFFER, sSharpUi.fbo);
+    glViewport(0, 0, sSharpUi.w, sSharpUi.h);
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_BLEND);
+    glEnable(GL_TEXTURE_2D);
+    glBindTexture(GL_TEXTURE_2D, src);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+    glMatrixMode(GL_PROJECTION);
+    glLoadIdentity();
+    glOrtho(0.0, 1.0, 0.0, 1.0, -1.0, 1.0);
+    glMatrixMode(GL_MODELVIEW);
+    glLoadIdentity();
+    static const float kVerts[8] = { 0.0f, 0.0f, 1.0f, 0.0f, 1.0f, 1.0f, 0.0f, 1.0f };
+    static const float kUvs[8] = { 0.0f, 0.0f, 1.0f, 0.0f, 1.0f, 1.0f, 0.0f, 1.0f };
+    glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
+    glEnableClientState(GL_VERTEX_ARRAY);
+    glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+    glVertexPointer(2, GL_FLOAT, 0, kVerts);
+    glTexCoordPointer(2, GL_FLOAT, 0, kUvs);
+    glDrawArrays(GL_TRIANGLE_FAN, 0, 4);
+    glDisableClientState(GL_TEXTURE_COORD_ARRAY);
+    glDisableClientState(GL_VERTEX_ARRAY);
+    glBindFramebuffer(GL_FRAMEBUFFER, (GLuint)prevFbo);
+    glViewport(prevViewport[0], prevViewport[1], prevViewport[2], prevViewport[3]);
+    return sSharpUi.color;
+}
+#endif
+
 static void ShowNativeUi(void)
 {
     const uint16_t *canvas = NULL;
@@ -276,6 +341,10 @@ static void ShowNativeUi(void)
         }
     }
 
+#if defined(PLATFORM_WEB) && defined(PLATFORM_DECK)
+    const GLuint sharpTex = filter == 2 ? SharpUiTexture(sNativeUiTexture, VITA_UI_WIDTH, VITA_UI_HEIGHT, 725.3333f / 960.0f) : 0;
+    glBindTexture(GL_TEXTURE_2D, sNativeUiTexture);
+#endif
     glViewport(0, 0, sRenderWidth, sRenderHeight);
     glClearColor(0.04f, 0.12f, 0.09f, 1.0f);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
@@ -308,6 +377,10 @@ static void ShowNativeUi(void)
 
     glEnableClientState(GL_VERTEX_ARRAY);
     glEnableClientState(GL_TEXTURE_COORD_ARRAY);
+#if defined(PLATFORM_WEB) && defined(PLATFORM_DECK)
+    if (sharpTex != 0)
+        glBindTexture(GL_TEXTURE_2D, sharpTex);
+#endif
     glVertexPointer(2, GL_FLOAT, 0, uiVerts);
     glTexCoordPointer(2, GL_FLOAT, 0, uiUvs);
     glDrawArrays(GL_TRIANGLE_FAN, 0, 4);
@@ -574,6 +647,9 @@ static void RenderGameTexture(void)
 // Keep audio engine and VBlank interrupts ticking at 60 Hz during menus without Core 0 spin-waiting
 static inline void TickMenuAudioAndVBlank(uint64_t menuIterationStart)
 {
+#ifdef PLATFORM_WEB
+    WebFiber_RunGameFrame();
+#endif
     if (!SDL_AtomicGet(&isFrameAvailable) && sFrameReadySem != NULL)
     {
         SDL_SemWaitTimeout(sFrameReadySem, 16);
@@ -680,8 +756,10 @@ int main(int argc, char **argv)
     simTime = curGameTime = lastGameTime = SDL_GetPerformanceCounter();
 
     isFrameAvailable.value = 0;
+#ifndef PLATFORM_WEB   // one thread: no semaphores, the main loop runs the game fiber (web_deck.c)
     vBlankSemaphore = SDL_CreateSemaphore(0);
     sFrameReadySem = SDL_CreateSemaphore(0);
+#endif
 
     SDL_AudioSpec want;
 
@@ -689,10 +767,21 @@ int main(int argc, char **argv)
     want.freq = VITA_AUDIO_RATE;
     want.format = AUDIO_F32;
     want.channels = 2;
+#ifdef PLATFORM_WEB
+    want.samples = WEB_AUDIO_BLOCK_SAMPLES;
+#else
     want.samples = 512;
+#endif
     cgb_audio_init(want.freq);
     sAudioStream = NULL;
 
+#ifdef PLATFORM_WEB
+    // The page plays the sound from an AudioWorklet when it can (web_audio.h); SDL's output,
+    // which plays from the main thread, is only the fallback.
+    if (WebAudio_UsesPage())
+        sdlAudioDevice = 0;
+    else
+#endif
     sdlAudioDevice = SDL_OpenAudioDevice(NULL, 0, &want, NULL, 0);
     if (sdlAudioDevice == 0)
         SDL_Log("Failed to open audio: %s", SDL_GetError());
@@ -708,7 +797,11 @@ int main(int argc, char **argv)
     // The game's memory at power on, for resets and switching save files.
     VitaReset_TakeBootSnapshot();
     // SDL's default Vita thread stack is small; the game logic runs on this thread.
+#ifdef PLATFORM_WEB
+    WebFiber_StartGame(DoMain);
+#else
     mainLoopThread = SDL_CreateThreadWithStackSize(DoMain, "AgbMain", 4 * 1024 * 1024, NULL);
+#endif
 
     double accumulator = 0.0;
 
@@ -771,12 +864,23 @@ int main(int argc, char **argv)
                     ShowNativeUi();
 
                 TickMenuAudioAndVBlank(iterStart);
+#ifdef PLATFORM_WEB
+                WebState_Service();   // quick save and load also work with the port's menu open
+                WebScene_Service();
+#endif
                 accumulator = 0.0;
                 lastGameTime = SDL_GetPerformanceCounter();
                 continue;
             }
             sFastForward = VitaUI_FastForwardActive(buttons);
             timeScale = sFastForward ? Platform_GetSetting(PLATFORM_SETTING_FAST_FORWARD_SPEED) : 1.0;
+#ifdef PLATFORM_WEB
+            // The page owns speed (Settings and its Fast Forward binding)
+            timeScale = WebPlatform_GetSpeed();
+            sFastForward = timeScale > 1.0;
+            WebAudio_SetSpeed(timeScale);
+            paused = WebPlatform_IsPaused();
+#endif
         }
 
         bool voxelActive = false;
@@ -799,6 +903,11 @@ int main(int argc, char **argv)
         {
             const bool is30FpsLocked = (sPlatformSettings[PLATFORM_SETTING_VOXEL_FPS] == 0) && !sFastForward && (timeScale <= 1.0);
             double dt = ((voxelActive && is30FpsLocked) ? (2.0 * fixedTimestep) : fixedTimestep) / timeScale;
+#ifdef PLATFORM_WEB
+            // The frame clock leans with the audio queue, so the browser never runs it dry.
+            if (WebAudio_PlaysAtSpeed(timeScale))
+                dt *= WebAudio_PaceScale(sdlAudioDevice);
+#endif
 
             // In 3D, render right after the game has produced a new frame (two at 30 FPS) instead
             // of on Core 0's own 60 Hz timer. The two clocks drift (Core 1 skews its period by
@@ -842,12 +951,39 @@ int main(int argc, char **argv)
                 continue;
             }
 
+#ifdef PLATFORM_WEB
+            // One picture per display refresh: the game frames due since the last one all run
+            // before it, so fast forward runs up to its speed (one per refresh would cap it at 1x).
+            int32_t webFrames = (int32_t)(accumulator / dt);
+            const int32_t webMaxFrames = (int32_t)ceil(timeScale) + 1;
+            if (webFrames > webMaxFrames)
+                webFrames = webMaxFrames;
+            double webCarry = accumulator - dt * webFrames;
+            if (webCarry > dt)
+                webCarry = dt;
+            accumulator = dt;   // the loop below runs once
+#else
             if (accumulator > dt * 2.0)
                 accumulator = dt * 2.0;
+#endif
 
             while (accumulator >= dt)
             {
                 VitaPerf_BeginFrame();
+#ifdef PLATFORM_WEB
+                // Where the Deck waits on sFrameReadySem: run the game to its next frame (two
+                // when the 3D view is held at 30 FPS), once for each frame due.
+                for (int32_t tick = ((voxelActive && is30FpsLocked) ? 2 : 1) * webFrames; tick > 0; tick--)
+                {
+                    const double runStart = PerfNowMs();
+                    WebFiber_RunGameFrame();
+                    const double runMs = PerfNowMs() - runStart;
+                    WebPerf_Add(WEB_PERF_RUN_MS, runMs);
+                    WebPerf_Max(WEB_PERF_WORST_RUN_MS, runMs);
+                }
+                WebPerf_Set(WEB_PERF_VOXEL, voxelActive);
+                WebPerf_Set(WEB_PERF_LOCK30, voxelActive && is30FpsLocked);
+#endif
                 if (!voxelActive && !SDL_AtomicGet(&isFrameAvailable))
                 {
                     if (sFrameReadySem != NULL)
@@ -866,6 +1002,9 @@ int main(int argc, char **argv)
 #ifdef VITA_TEXTURE_RING
                 sFrameTextureIndex = (sFrameTextureIndex + 1) % VITA_TEXTURE_RING;
                 sdlTexture = sFrameTextures[sFrameTextureIndex];
+#endif
+#ifdef PLATFORM_WEB
+                DeckVideo_BeginFrame();
 #endif
                 if (voxelActive)
                 {
@@ -910,13 +1049,31 @@ int main(int argc, char **argv)
                     sPerfPresents++;
                 }
 
+#ifdef PLATFORM_WEB
+                if (didPresent3D || didPresent2D)
+                {
+                    WebPerf_Add(WEB_PERF_PICTURES, 1);
+                    WebPerf_Add(WEB_PERF_DRAW_MS, PerfNowMs() - sPerfFrameStart);
+                    WebPerf_Max(WEB_PERF_WORST_DRAW_MS, PerfNowMs() - sPerfFrameStart);
+                }
+#endif
                 PerfFrameDone(PerfNowMs() - sPerfFrameStart);
                 VitaPerf_EndFrame(didPresent3D, (voxelActive && is30FpsLocked) ? 30u : 60u);
+#ifdef PLATFORM_WEB
+                accumulator = webCarry;
+                break;
+#else
                 if (voxelActive)
                     accumulator = 0.0;
                 else
                     accumulator -= dt;
+#endif
             }
+#ifdef PLATFORM_WEB
+            WebState_Service();   // quick save and load, between two frames
+            WebScene_Service();   // the page hears battle, menu and overworld
+            WebPlatform_WaitForDisplay();
+#endif
         }
     }
 
@@ -1081,6 +1238,9 @@ static void StoreSaveFile()
         // Vita apps are usually killed from LiveArea rather than closed, so never leave
         // a save sitting in the stdio buffer.
         fflush(sSaveFile);
+#ifdef PLATFORM_WEB
+        WebStorage_Sync();   // to IndexedDB, where the save outlives the page
+#endif
     }
 }
 
@@ -1113,9 +1273,24 @@ void Platform_ReadFlash(u16 sectorNum, u32 offset, u8 *dest, u32 size)
 
 void Platform_QueueAudio(float *audioBuffer, u32 bufferSizeBytes)
 {
-    if (sdlAudioDevice != 0 && audioBuffer != NULL && bufferSizeBytes > 0)
+#ifdef PLATFORM_WEB
+    const bool audioOpen = sdlAudioDevice != 0 || WebAudio_UsesPage();
+#else
+    const bool audioOpen = sdlAudioDevice != 0;
+#endif
+    if (audioOpen && audioBuffer != NULL && bufferSizeBytes > 0)
     {
+#ifdef PLATFORM_WEB
+        // Above WEB_GAME_SOUND_MAX_SPEED the page plays its own Fast Forward music
+        // (web/src/fast_music.js); the game's stays out whatever speed the device actually reaches.
+        if (speedUp || !WebAudio_PlaysAtSpeed(timeScale))
+        {
+            WebAudio_Clear(sdlAudioDevice);
+            return;
+        }
+#endif
         const uint32_t queued = SDL_GetQueuedAudioSize(sdlAudioDevice);
+#ifndef PLATFORM_WEB   // web_audio.c keeps the web build's queue
         // 6-frame (~100 ms) cushion at 48 kHz stereo float prevents audible dropouts without noticeable latency
         const uint32_t maxQueue = 6 * (VITA_AUDIO_RATE / 60) * 2 * sizeof(float);
 
@@ -1133,6 +1308,7 @@ void Platform_QueueAudio(float *audioBuffer, u32 bufferSizeBytes)
                 return;
             }
         }
+#endif
 
         static float sAdjustedAudio[8192];
         int32_t floatCount = bufferSizeBytes / sizeof(float);
@@ -1170,8 +1346,13 @@ void Platform_QueueAudio(float *audioBuffer, u32 bufferSizeBytes)
             return;
         }
 
+#ifdef PLATFORM_WEB
+        WebAudio_Queue(sdlAudioDevice, sAdjustedAudio, (uint32_t)floatCount);
+        WebPerf_Add(WEB_PERF_AUDIO_FRAMES, 1);
+#else
         if (SDL_QueueAudio(sdlAudioDevice, sAdjustedAudio, floatCount * sizeof(float)) < 0)
             SDL_Log("Failed to queue audio: %s", SDL_GetError());
+#endif
     }
 }
 
@@ -1415,7 +1596,12 @@ int32_t DoMain(void *data)
     VitaPlatform_PinCurrentThread("AgbMain", 1);
 #endif
     // SoftReset() comes back here from wherever the game called it, and the game starts over.
+#ifndef PLATFORM_WEB
+    // Not on the web: SoftReset reloads the page there. setjmp makes Emscripten route the calls
+    // in this function through invoke_*, which binaryen's post-emscripten pass then breaks when
+    // EMULATE_FUNCTION_POINTER_CASTS is on.
     setjmp(sGameResetJump);
+#endif
     sGameResetJumpValid = true;
     AgbMain();
     return 0;
@@ -1428,6 +1614,9 @@ void VBlankIntrWait(void)
     {
         const double logicMs = PerfNowMs() - sLogicStart;
         sPerfTotal[PERF_LOGIC] += logicMs;
+#ifdef PLATFORM_WEB
+        WebPerf_Add(WEB_PERF_LOGIC_MS, logicMs);
+#endif
         VitaPerf_Core1LogicDone(logicMs);
     }
 
@@ -1446,6 +1635,10 @@ void VBlankIntrWait(void)
         REG_DISPSTAT &= ~INTR_FLAG_VBLANK;
         const double vblankMs = PerfNowMs() - perfVblankStart;
         sPerfTotal[PERF_VBLANK] += vblankMs;
+#ifdef PLATFORM_WEB
+        WebPerf_Add(WEB_PERF_MIX_MS, vblankMs);
+        WebPerf_Add(WEB_PERF_GAME_FRAMES, 1);
+#endif
         VitaPerf_Core1VBlankDone(vblankMs);
     }
 
@@ -1464,6 +1657,11 @@ void VBlankIntrWait(void)
 
     // 5. Autonomous Cadence Governance (Deterministic 60.00 Hz Master Clock with Fractional Audio Drift Skew)
     const double waitStart = PerfNowMs();
+#ifdef PLATFORM_WEB
+    // The main loop keeps time in the browser; hand the frame back to it. No pacing here: a
+    // sleep or a spin on the game fiber would hold the page.
+    WebFiber_GameFrameDone();
+#else
     if (sFastForward || speedUp)
     {
         static uint64_t sLastFastTick = 0;
@@ -1525,6 +1723,7 @@ void VBlankIntrWait(void)
         }
         sLastNormalTick = SDL_GetPerformanceCounter();
     }
+#endif
 
     const double waitMs = PerfNowMs() - waitStart;
     VitaPerf_Core1WaitDone(waitMs);
@@ -1644,6 +1843,9 @@ void Platform_SetAlarm(u8 *alarmData)
 
 void SoftReset(u32 resetFlags)
 {
+#ifdef PLATFORM_WEB
+    WebPlatform_Restart();
+#endif
     // Power cycle: all game memory back to its boot state, the save file (which the port menu
     // may have switched) read again, and the game thread restarted. Runs on the game thread;
     // the main thread doesn't touch game memory until the game waits for VBlank again.
@@ -1652,7 +1854,11 @@ void SoftReset(u32 resetFlags)
         CloseSaveFile();
         VitaUI_GetSavePath(sSavePath, sizeof(sSavePath));
         ReadSaveFile(sSavePath);
+#ifdef PLATFORM_WEB
+        WebAudio_Clear(sdlAudioDevice);
+#else
         SDL_ClearQueuedAudio(sdlAudioDevice);
+#endif
         longjmp(sGameResetJump, 1);
     }
     VITA_LOG("Soft Reset called. Exiting.\n");

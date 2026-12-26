@@ -55,6 +55,17 @@ u32 MidiKeyToFreq(struct WaveData *wav, u8 key, u8 fineAdjust)
     return umul3232H32(wav->freq, val1 + umul3232H32(val2 - val1, fineAdjustShifted));
 }
 
+// Placeholders with the real signatures: WebAssembly traps on an indirect call whose signature
+// differs from the function's, so DummyFunc cast to these types would not do.
+static void DummyCgbOscOff(u8 chanNum)
+{
+}
+
+static u32 DummyMidiKeyToCgbFreq(u8 chanNum, u8 key, u8 fineAdjust)
+{
+    return 0;
+}
+
 void UnusedDummyFunc(void)
 {
 }
@@ -411,8 +422,8 @@ void SoundInit(struct SoundInfo *soundInfo)
     soundInfo->masterVolume = 15;
     soundInfo->plynote = MP2K_event_nxx;
     soundInfo->CgbSound = DummyFunc;
-    soundInfo->CgbOscOff = (CgbOscOffFunc)DummyFunc;
-    soundInfo->MidiKeyToCgbFreq = (MidiKeyToCgbFreqFunc)DummyFunc;
+    soundInfo->CgbOscOff = DummyCgbOscOff;
+    soundInfo->MidiKeyToCgbFreq = DummyMidiKeyToCgbFreq;
     soundInfo->ExtVolPit = (ExtVolPitFunc)DummyFunc;
 
     MPlayJumpTableCopy(gMPlayJumpTable);

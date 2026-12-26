@@ -14,6 +14,9 @@
 #include "graphics.h"
 #include "deck_title_font.h"
 #include "platform/vita_extras.h"
+#ifdef PLATFORM_WEB
+#include "../web/web_state.h"
+#endif
 
 // Written by src/title_screen.c: 0 off the title, 1 logo shine, 2 version banner, 3 PRESS START, 4 leaving.
 extern u8 gDeckTitlePhase;
@@ -210,7 +213,7 @@ static GLuint MakeTexture(const uint8_t *data, int w, int h, GLenum fmt, GLenum 
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, wrap);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, wrap);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-    glTexImage2D(GL_TEXTURE_2D, 0, fmt == GL_LUMINANCE ? GL_LUMINANCE8 : GL_RGBA8, w, h, 0, fmt, GL_UNSIGNED_BYTE, data);
+    glTexImage2D(GL_TEXTURE_2D, 0, fmt == GL_LUMINANCE ? DECK_GL_LUMINANCE8 : DECK_GL_RGBA8, w, h, 0, fmt, GL_UNSIGNED_BYTE, data);
     if (mips)
         glGenerateMipmap(GL_TEXTURE_2D);
     return t;
@@ -905,3 +908,28 @@ void DeckTitle_Draw(GLuint frontTex, float vx0, float vx1, float u0, float u1)
     glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
     glBindTexture(GL_TEXTURE_2D, 0);
 }
+
+#ifdef PLATFORM_WEB
+// Quick load of the web build (web/web_state.h): deletes this cache's GPU objects when `release`
+// is set, then forgets them so they are made again when next needed.
+void DeckTitle_WebForgetGpu(bool release)
+{
+    GLuint *const textures[] = { &sSkyTex, &sRayTex, &sMarkTex, &sCloudTex, &sPlateTex, &sBannerTex };
+    DeckGlProgram *const programs[] = { &sLayer, &sRay, &sFront, &sShine, &sSoft, &sRays };
+
+    for (size_t i = 0; i < sizeof(textures) / sizeof(textures[0]); ++i)
+    {
+        if (release && *textures[i] != 0)
+            glDeleteTextures(1, textures[i]);
+        *textures[i] = 0;
+    }
+    for (size_t i = 0; i < sizeof(programs) / sizeof(programs[0]); ++i)
+    {
+        if (release)
+            DeckGl_DeleteProgram(programs[i]);
+        programs[i]->program = 0;
+    }
+    sInit = false;
+    sArtOk = false;
+}
+#endif

@@ -1,0 +1,231 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self' https://raw.githubusercontent.com">
+<title>Bravely Emerald - HD-2D Emerald in your browser</title>
+<meta name="description" content="Play the HD-2D Emerald fan port in your browser: voxel world, original music, saves kept in your browser. Bring your own Pokémon Emerald ROM; the site hosts no game data.">
+<meta name="robots" content="index, follow">
+<link rel="canonical" href="https://ossavemu.github.io/bravely-emerald/">
+<meta name="theme-color" content="#0b6b3a">
+<meta name="application-name" content="Bravely Emerald">
+<meta name="apple-mobile-web-app-title" content="Bravely Emerald">
+<meta name="mobile-web-app-capable" content="yes">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Bravely Emerald">
+<meta property="og:title" content="Bravely Emerald - HD-2D Emerald in your browser">
+<meta property="og:description" content="Play the HD-2D Emerald fan port in your browser: voxel world, original music, saves kept in your browser. Bring your own Pokémon Emerald ROM; the site hosts no game data.">
+<meta property="og:url" content="https://ossavemu.github.io/bravely-emerald/">
+<meta property="og:image" content="https://ossavemu.github.io/bravely-emerald/favicon.svg">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="es_ES">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Bravely Emerald - HD-2D Emerald in your browser">
+<meta name="twitter:description" content="Play the HD-2D Emerald fan port in your browser: voxel world, original music, saves kept in your browser. Bring your own Pokémon Emerald ROM; the site hosts no game data.">
+<link rel="icon" type="image/svg+xml" href="favicon.svg">
+<link rel="manifest" href="site.webmanifest">
+<script type="application/ld+json">
+{"@context": "https://schema.org", "@type": "WebApplication", "name": "Bravely Emerald",
+ "url": "https://ossavemu.github.io/bravely-emerald/", "description": "Play the HD-2D Emerald fan port in your browser: voxel world, original music, saves kept in your browser. Bring your own Pokémon Emerald ROM; the site hosts no game data.",
+ "applicationCategory": "GameApplication", "operatingSystem": "Any (a modern browser)",
+ "browserRequirements": "Requires WebAssembly and WebGL", "isAccessibleForFree": true,
+ "offers": {"@type": "Offer", "price": "0", "priceCurrency": "USD"}}
+</script>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="src/main.js"></script>
+</head>
+<body>
+<main id="setup" class="setup">
+  <div class="setup-card">
+    <h1 class="t-title-1">Bravely Emerald</h1>
+
+    <p id="status" class="status" role="status" aria-live="polite" data-state="loading">Loading…</p>
+    <progress id="progress" hidden></progress>
+
+    <section id="rom-picker" hidden>
+      <label class="drop" for="rom-input" id="drop">
+        <svg class="drop-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 15V4m0 0-4 4m4-4 4 4M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3"/></svg>
+        <span class="drop-title">Choose Your Emerald ROM</span>
+        <span class="drop-hint">or drop the .gba or .zip file here</span>
+      </label>
+      <input id="rom-input" class="visually-hidden" type="file" accept=".gba,.zip,application/octet-stream,application/zip">
+      <p class="note">You are asked once. The game files are read from your ROM in this tab and kept in this
+        browser. The ROM itself is not stored and never leaves your computer.</p>
+    </section>
+
+    <section id="ready" hidden>
+      <p id="ready-detail" class="note"></p>
+      <button id="forget" class="btn btn--tinted-destructive" type="button">Remove Game Files</button>
+    </section>
+  </div>
+</main>
+
+<div id="play" class="play" hidden>
+  <canvas id="canvas" tabindex="-1" aria-label="Game screen" width="720" height="480"></canvas>
+  <div id="battle-fade" class="battle-fade" aria-hidden="true" hidden></div>
+  <div id="toolbar" class="toolbar glass" role="toolbar" aria-label="Game controls">
+    <button id="open-settings" class="icon-btn" type="button" aria-label="Settings" title="Settings (Esc)">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 11h4M8 9v4M15 12h.01M18 10h.01"/><path d="M7 6h10a5 5 0 0 1 4.9 6l-.8 4a3 3 0 0 1-5.4 1.1L14.5 15h-5l-1.2 2.1A3 3 0 0 1 2.9 16l-.8-4A5 5 0 0 1 7 6Z"/></svg>
+    </button>
+    <button id="play-pause" class="icon-btn" type="button" aria-label="Pause" title="Pause (five quick taps: Fast Forward)" data-icon="pause">
+      <svg viewBox="0 0 24 24" aria-hidden="true">
+        <path class="icon-pause" d="M9 5v14M15 5v14"/>
+        <path class="icon-play" d="M8 5l11 7-11 7z"/>
+        <path class="icon-fast" d="M4 6l7 6-7 6zM13 6l7 6-7 6z"/>
+      </svg>
+    </button>
+    <button id="fullscreen" class="icon-btn" type="button" aria-label="Full Screen" title="Full Screen">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+    </button>
+  </div>
+  <div id="touch" class="touch" hidden></div>
+  <p id="toast" class="toast glass" role="status" aria-live="polite" hidden></p>
+  <div id="touch-edit" class="touch-edit glass" hidden>
+    <label class="touch-size">
+      <span>Size</span>
+      <input id="touch-size" type="range">
+    </label>
+    <button id="touch-reset" class="btn btn--plain" type="button">Reset</button>
+    <button id="touch-done" class="btn btn--plain btn--strong" type="button">Done</button>
+  </div>
+</div>
+
+<dialog id="settings" class="sheet" aria-labelledby="settings-title" tabindex="-1" autofocus>
+  <form method="dialog" class="sheet-body">
+    <header class="sheet-bar">
+      <button id="settings-cancel" class="btn btn--plain" type="button">Cancel</button>
+      <h2 id="settings-title" class="t-headline">Settings</h2>
+      <button id="settings-done" class="btn btn--plain btn--strong" type="button">Done</button>
+    </header>
+
+    <section class="group" aria-labelledby="speed-title">
+      <h3 id="speed-title" class="group-title">Speed</h3>
+      <div class="list">
+        <div class="list-row list-row--stacked">
+          <span id="game-speed-label">Game Speed</span>
+          <div id="game-speed" class="segmented" role="group" aria-labelledby="game-speed-label"></div>
+        </div>
+        <div class="list-row list-row--stacked">
+          <span id="fast-speed-label">Fast Forward (While Held)</span>
+          <div id="fast-speed" class="segmented" role="group" aria-labelledby="fast-speed-label"></div>
+        </div>
+      </div>
+    </section>
+
+    <section id="graphics-group" class="group" aria-labelledby="graphics-title" hidden>
+      <h3 id="graphics-title" class="group-title">Graphics</h3>
+      <div class="list">
+        <div class="list-row list-row--stacked">
+          <span id="render-scale-label">3D Resolution</span>
+          <div id="render-scale" class="segmented" role="group" aria-labelledby="render-scale-label"></div>
+        </div>
+      </div>
+      <p class="note group-note">Screen draws the 3D world with as many pixels as your screen shows. A lower
+        resolution runs smoother on phones, with a softer picture. To lighten the effects as well, open the
+        game's options: World, Effects, Effects Preset.</p>
+    </section>
+
+    <section class="group" aria-labelledby="controls-title">
+      <h3 id="controls-title" class="group-title">Controls</h3>
+      <div class="segmented" role="group" aria-label="Input device">
+        <button type="button" data-device="keyboard" aria-pressed="true">Keyboard</button>
+        <button type="button" data-device="gamepad" aria-pressed="false">Controller</button>
+        <button type="button" data-device="touch" aria-pressed="false" hidden>Touch</button>
+      </div>
+      <p id="device-note" class="note device-note" hidden></p>
+
+      <div id="bindings" class="list" role="list"></div>
+      <div id="touch-pane" class="list" hidden>
+        <label class="list-row">
+          <span>On-Screen Controls</span>
+          <input id="touch-visible" class="switch" type="checkbox" role="switch">
+        </label>
+        <label id="touch-fast-row" class="list-row">
+          <span>Fast Forward Button</span>
+          <input id="touch-fast" class="switch" type="checkbox" role="switch">
+        </label>
+        <button id="edit-layout" class="list-row list-row--action" type="button">Edit Layout</button>
+      </div>
+    </section>
+
+    <div class="list">
+      <button id="restore" class="list-row list-row--action" type="button">Restore Defaults</button>
+    </div>
+
+    <section class="group" aria-labelledby="saves-title">
+      <h3 id="saves-title" class="group-title">Saved Games</h3>
+      <div id="saved-games" class="list" role="list"></div>
+      <p id="saves-note" class="note group-note">Download a save to keep a copy, or import a .sav file from another
+        emulator. Importing restarts the game.</p>
+      <input id="save-import" class="visually-hidden" type="file" accept=".sav" tabindex="-1" aria-hidden="true">
+    </section>
+
+    <section class="group" aria-labelledby="quick-title">
+      <h3 id="quick-title" class="group-title">Quick Save</h3>
+      <div class="list">
+        <label class="list-row">
+          <span>Quick Save and Load</span>
+          <input id="quick-enabled" class="switch" type="checkbox" role="switch">
+        </label>
+        <div id="quick-slots" role="list" hidden></div>
+      </div>
+      <p id="quick-note" class="note group-note"></p>
+      <input id="quick-import" class="visually-hidden" type="file" accept=".bequick" tabindex="-1" aria-hidden="true">
+    </section>
+    <section id="music-group" class="group" aria-labelledby="music-title" hidden>
+      <h3 id="music-title" class="group-title">Instruments</h3>
+      <div id="music-row" class="list" role="list"></div>
+      <p id="music-note" class="note group-note">The game plays the instruments in your ROM. The PC version plays
+        higher-quality recordings of many of them, which your browser can download from the public
+        pokeemerald-multiplatform project on GitHub.</p>
+    </section>
+
+    <section class="group" aria-labelledby="perf-title">
+      <h3 id="perf-title" class="group-title">Performance Log</h3>
+      <div class="list">
+        <label class="list-row">
+          <span>Record Performance</span>
+          <input id="perf-enabled" class="switch" type="checkbox" role="switch">
+        </label>
+        <button id="perf-copy" class="list-row list-row--action" type="button" hidden>Copy Last Minute</button>
+      </div>
+      <pre id="perf-text" class="perf-text" hidden></pre>
+      <p id="perf-note" class="note group-note">Writes one line a second about the frame rate, the sound and
+        memory, and keeps the last minute, to paste into a bug report. Nothing leaves this device.</p>
+    </section>
+
+    <div class="list">
+      <button id="remove-files" class="list-row list-row--destructive" type="button">Remove Game Files</button>
+    </div>
+    <p class="note">Removing the game files keeps your save. You will be asked for the ROM again.</p>
+  </form>
+</dialog>
+
+<dialog id="quick-menu" class="sheet quick-sheet" aria-labelledby="quick-menu-title" tabindex="-1">
+  <div class="sheet-body">
+    <header class="sheet-bar">
+      <span></span>
+      <h2 id="quick-menu-title" class="t-headline">Quick Save</h2>
+      <button id="quick-menu-close" class="btn btn--plain btn--strong" type="button">Done</button>
+    </header>
+    <div id="quick-menu-slots" class="list" role="list"></div>
+  </div>
+</dialog>
+
+<dialog id="music-offer" class="sheet quick-sheet" aria-labelledby="music-offer-title" tabindex="-1">
+  <div class="sheet-body">
+    <h2 id="music-offer-title" class="t-headline">Higher-Quality Instruments?</h2>
+    <p class="note">The game plays the instruments in your ROM. The PC version plays higher-quality recordings
+      of many of them. Your browser can download them once from the public pokeemerald-multiplatform project
+      on GitHub (<span id="music-offer-size"></span>) and keep them here. You can change this later in
+      Settings.</p>
+    <div class="music-offer-actions">
+      <button id="music-offer-no" class="btn btn--plain" type="button">Not Now</button>
+      <button id="music-offer-yes" class="btn btn--filled" type="button">Download</button>
+    </div>
+  </div>
+</dialog>
+</body>
+</html>

@@ -5,6 +5,9 @@
 #include "../voxel/voxel_building.h"
 #include <stdlib.h>
 #include <string.h>
+#ifdef PLATFORM_WEB
+#include "../web/web_state.h"
+#endif
 
 #define WIN_SLOTS 6
 #define WIN_BUILDS_PER_FRAME 2
@@ -114,6 +117,14 @@ bool DeckWindows_Begin(float amount)
     glBlendFunc(GL_ONE, GL_ONE_MINUS_SRC_ALPHA);
     glDepthMask(GL_FALSE);
     glDepthFunc(GL_LEQUAL);
+#ifdef PLATFORM_WEB
+    // The windows redraw the walls' own triangles and pass only where their depth equals the
+    // wall's. On a phone's 16-bit depth the two passes round a wall's depth apart as the camera
+    // moves north or south (a move east or west leaves a front's depth as it was), and the lit
+    // windows blinked on and off. Pull them a little towards the camera, as the fly shadow does.
+    glEnable(GL_POLYGON_OFFSET_FILL);
+    glPolygonOffset(-1.0f, -2.0f);
+#endif
     glEnable(GL_TEXTURE_2D);
     DeckGl_UseProgram(&sProg);
     DeckGl_Set1i(sUMask, 0);
@@ -201,8 +212,33 @@ GLuint DeckWindows_PageMask(int page)
 void DeckWindows_End(void)
 {
     DeckGl_UseProgram(NULL);
+#ifdef PLATFORM_WEB
+    glPolygonOffset(0.0f, 0.0f);
+    glDisable(GL_POLYGON_OFFSET_FILL);
+#endif
     glDisable(GL_BLEND);
     glDepthMask(GL_TRUE);
     glEnable(GL_TEXTURE_2D);
     glColor4f(1.0f, 1.0f, 1.0f, 1.0f);
 }
+
+#ifdef PLATFORM_WEB
+// Quick load of the web build (web/web_state.h): deletes this cache's GPU objects when `release`
+// is set, then forgets them so they are made again when next needed.
+void DeckWindows_WebForgetGpu(bool release)
+{
+    for (int i = 0; i < WIN_SLOTS; ++i)
+    {
+        if (release && sSlots[i].tex != 0)
+            glDeleteTextures(1, &sSlots[i].tex);
+        sSlots[i].tex = 0;
+        sSlots[i].page = -1;
+        sSlots[i].used = 0;
+    }
+    if (release)
+        DeckGl_DeleteProgram(&sProg);
+    sProg.program = 0;
+    if (sState > 0)
+        sState = 0;
+}
+#endif

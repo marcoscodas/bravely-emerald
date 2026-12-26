@@ -6,6 +6,9 @@
 #include "vita_input.h"
 #include "vita_platform.h"
 #include "deck_video.h"
+#ifdef PLATFORM_WEB
+#include "web/web_deck.h"
+#endif
 
 // Analog stick deflection thresholds (0-255, center 128)
 static const uint8_t STICK_DEADZONE_LOW  = 64U;
@@ -177,11 +180,23 @@ void VitaInput_Poll(VitaInputState *const outState)
             }
         }
     }
+#ifdef PLATFORM_WEB
+    // The page reads the keyboard, gamepads and on-screen controls with the player's bindings
+    currentButtons = WebInput_VitaButtons();
+    if (false)
+#else
     if (sPad != NULL)
+#endif
     {
         currentButtons = DecodePad(sPad, &lx, &ly, &rx, &ry);
     }
+#ifdef PLATFORM_WEB
+    // The page's bindings above replace the Deck's fixed keyboard keys
+    static const Uint8 kNoKeys[SDL_NUM_SCANCODES];
+    const Uint8 *kb = kNoKeys;
+#else
     const Uint8 *kb = SDL_GetKeyboardState(NULL);
+#endif
     // Alt+Enter is the fullscreen hotkey (sdl2.c eats the event), so it must not also press START.
     const bool alt = kb[SDL_SCANCODE_LALT] || kb[SDL_SCANCODE_RALT];
     if ((kb[SDL_SCANCODE_RETURN] && !alt) || kb[SDL_SCANCODE_KP_ENTER])

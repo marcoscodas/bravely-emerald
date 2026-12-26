@@ -11,6 +11,9 @@
 #include "gpu_regs.h"
 #include "palette.h"
 #include "3ds_bottom_art.h"
+#ifdef PLATFORM_WEB
+#include "../web/web_state.h"
+#endif
 
 #define LEAVES_LEFT 56
 #define LEAVES_RIGHT 56
@@ -429,3 +432,18 @@ void VitaStage_RenderWidescreenMargins(float vx0, float vx1, float vy0, float vy
         glDisable(GL_ALPHA_TEST);
     }
 }
+
+#ifdef PLATFORM_WEB
+// Quick load of the web build (web/web_state.h): deletes this cache's GPU objects when `release`
+// is set, then forgets them so they are made again when next needed.
+void VitaStage_WebForgetGpu(bool release)
+{
+    for (int32_t bg = 0; bg < 4; ++bg)
+    {
+        if (release && sLeavesTex[bg] != 0)
+            glDeleteTextures(1, &sLeavesTex[bg]);
+        sLeavesTex[bg] = 0;
+        sLeavesPalHash[bg] = 0;
+    }
+}
+#endif

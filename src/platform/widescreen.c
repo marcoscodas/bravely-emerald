@@ -420,6 +420,16 @@ void Widescreen_PrepareDraw(void)
         gFastDrawWide.bgSpan[1] = WIDE_BG_WIDE;
         gFastDrawWide.bgSpan[2] = WIDE_BG_WIDE;
         gFastDrawWide.extendObj = TRUE;
+#ifdef PLATFORM_WEB
+        {
+            // The level-up stats box is a window on BG1 (columns 18 to 29): spread over the margins,
+            // its right edge showed again in the left one. Centred while the level-up box is up
+            // (gUiLevelUpPage is 1 or 2 from the first page until the box is erased).
+            extern u8 gUiLevelUpPage;
+            if (gUiLevelUpPage)
+                gFastDrawWide.bgSpan[1] = WIDE_BG_CENTRED;
+        }
+#endif
 
         // BG0, the text box and menus, is stretched (only with its usual 32x64 map).
         if (((REG_BG0CNT >> 14) & 3) == 2)

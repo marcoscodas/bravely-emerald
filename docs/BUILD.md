@@ -7,6 +7,8 @@ This fork builds for the **Steam Deck** and **Windows**. Follow the guide for yo
 - macOS (the Windows build, cross-compiled and run through Wine): [MACOS_BUILD.md](MACOS_BUILD.md)
   (one script, `tools/macos/build.sh`).
 
+A browser build is in progress: [WEB_BUILD.md](WEB_BUILD.md).
+
 PS Vita builds are not covered here (the Vita code lineage remains in the tree).
 
 This repository holds no game data and no ROM. Both flows start from a dump of your own Pokémon

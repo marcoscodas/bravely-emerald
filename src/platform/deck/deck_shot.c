@@ -4,7 +4,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <SDL2/SDL.h>
-#include <SDL2/SDL_image.h>
+#ifndef PLATFORM_WEB
+#include <SDL2/SDL_image.h> // the web build leaves out SDL_image and libpng
+#endif
 #include <GL/gl.h>
 #include "vita_platform.h"
 
@@ -78,7 +80,11 @@ static void ShotSave(const char *path, int w, int h)
     int rc = -1;
     if (s != NULL)
     {
+#ifdef PLATFORM_WEB
+        rc = SDL_SaveBMP(s, path);
+#else
         rc = IMG_SavePNG(s, path);
+#endif
         SDL_FreeSurface(s);
     }
     ShotLog("[SHOT] saved %s: rc=%d\n", path, rc);

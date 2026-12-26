@@ -3775,7 +3775,15 @@ u32 GetMonData3(struct Pokemon *mon, s32 field, u8 *data)
 // ways); the types differ on purpose.
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wattribute-alias"
+#ifdef PLATFORM_WEB
+// wasm checks the signature of every call, so here the 2-argument entry point is a real function.
+u32 GetMonData2(struct Pokemon *mon, s32 field)
+{
+    return GetMonData3(mon, field, NULL);
+}
+#else
 u32 GetMonData2(struct Pokemon *mon, s32 field) __attribute__((alias("GetMonData3")));
+#endif
 #pragma GCC diagnostic pop
 
 /* GameFreak called GetBoxMonData with either 2 or 3 arguments, for type
@@ -4142,7 +4150,15 @@ u32 GetBoxMonData3(struct BoxPokemon *boxMon, s32 field, u8 *data)
 // ways); the types differ on purpose.
 #pragma GCC diagnostic push
 #pragma GCC diagnostic ignored "-Wattribute-alias"
+#ifdef PLATFORM_WEB
+// wasm checks the signature of every call, so here the 2-argument entry point is a real function.
+u32 GetBoxMonData2(struct BoxPokemon *boxMon, s32 field)
+{
+    return GetBoxMonData3(boxMon, field, NULL);
+}
+#else
 u32 GetBoxMonData2(struct BoxPokemon *boxMon, s32 field) __attribute__((alias("GetBoxMonData3")));
+#endif
 #pragma GCC diagnostic pop
 
 #define SET8(lhs) (lhs) = *data

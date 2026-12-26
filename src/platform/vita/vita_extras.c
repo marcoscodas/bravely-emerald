@@ -23,6 +23,17 @@
 #include "../deck/deck_window.h"
 #endif
 
+// The 3D target frame rate. In a browser it starts at 60: phones and desktops show 60 Hz or more,
+// and 30 there looks like a stutter next to the page's own motion. It has its own key, so a
+// settings file that stored the old 30 default doesn't keep it; picking 30 in the menu stays.
+#ifdef PLATFORM_WEB
+#define VOXEL_FPS_KEY "voxel_fps_web"
+#define VOXEL_FPS_DEFAULT 1
+#else
+#define VOXEL_FPS_KEY "voxel_fps"
+#define VOXEL_FPS_DEFAULT 0
+#endif
+
 #define MAX_SETTINGS_ENTRIES 128
 #define SETTINGS_FILENAME "settings.txt"
 
@@ -101,7 +112,7 @@ static inline int32_t LookupFastId(const char *key)
         if (strcmp(key, "voxel_3d") == 0) return FAST_EXTRA_VOXEL_3D;
         if (strcmp(key, "voxel_battle") == 0) return FAST_EXTRA_VOXEL_BATTLE;
         if (strcmp(key, "voxel_res") == 0) return FAST_EXTRA_VOXEL_RES;
-        if (strcmp(key, "voxel_fps") == 0) return FAST_EXTRA_VOXEL_FPS;
+        if (strcmp(key, VOXEL_FPS_KEY) == 0) return FAST_EXTRA_VOXEL_FPS;
         if (strcmp(key, "voxel_blur") == 0) return FAST_EXTRA_VOXEL_BLUR;
 #ifdef PLATFORM_DECK
         if (strcmp(key, "voxel_quality") == 0) return FAST_EXTRA_VOXEL_QUALITY;
@@ -408,7 +419,7 @@ const VitaExtra gVitaExtras[] = {
 #else
     { VITA_TAB_WORLD,   "MOTOR",      "DESENFOQUE (DOF)",   "voxel_blur",       2, 1, gVitaExtrasOffOn,   NULL, NULL, NULL },
 #endif
-    { VITA_TAB_WORLD,   "MOTOR",      "FPS OBJETIVO",       "voxel_fps",        2, 0, sVoxelFpsValues,    NULL, NULL, NULL },
+    { VITA_TAB_WORLD,   "MOTOR",      "FPS OBJETIVO",       VOXEL_FPS_KEY,      2, VOXEL_FPS_DEFAULT, sVoxelFpsValues,    NULL, NULL, NULL },
 #ifdef PLATFORM_DECK
     { VITA_TAB_WORLD,   "EFECTOS",    "PERFIL EFECTOS",     "voxel_quality",    3, 1, sVoxelQualityValues, NULL, NULL, NULL },
     { VITA_TAB_WORLD,   "EFECTOS",    "SHADERS",            "voxel_shaders",    2, 1, gVitaExtrasOffOn,    NULL, NULL, NULL },
@@ -520,7 +531,7 @@ const VitaExtra gVitaExtras[] = {
 #else
     { VITA_TAB_WORLD,   "RENDERER",   "DIORAMA BLUR (DOF)","voxel_blur",       2, 1, gVitaExtrasOffOn,   NULL, NULL, NULL },
 #endif
-    { VITA_TAB_WORLD,   "RENDERER",   "TARGET FRAMERATE",  "voxel_fps",        2, 0, sVoxelFpsValues,    NULL, NULL, NULL },
+    { VITA_TAB_WORLD,   "RENDERER",   "TARGET FRAMERATE",  VOXEL_FPS_KEY,      2, VOXEL_FPS_DEFAULT, sVoxelFpsValues,    NULL, NULL, NULL },
 #ifdef PLATFORM_DECK
     { VITA_TAB_WORLD,   "EFFECTS",    "EFFECTS PRESET",    "voxel_quality",    3, 1, sVoxelQualityValues, NULL, NULL, NULL },
     { VITA_TAB_WORLD,   "EFFECTS",    "SHADERS",           "voxel_shaders",    2, 1, gVitaExtrasOffOn,    NULL, NULL, NULL },
@@ -624,14 +635,20 @@ static void SyncPlatformSetting(const char *key, const int32_t value)
     else if (strcmp(key, "ivs_evs") == 0) Platform_SetSetting(PLATFORM_SETTING_STATS_INFO, (u8)value);
     else if (strcmp(key, "exp_share") == 0) Platform_SetSetting(PLATFORM_SETTING_EXP_SHARE, (u8)value);
     else if (strcmp(key, "voxel_3d") == 0) Platform_SetSetting(PLATFORM_SETTING_VOXEL_3D, (u8)value);
-    else if (strcmp(key, "voxel_fps") == 0) Platform_SetSetting(PLATFORM_SETTING_VOXEL_FPS, (u8)value);
+    else if (strcmp(key, VOXEL_FPS_KEY) == 0) Platform_SetSetting(PLATFORM_SETTING_VOXEL_FPS, (u8)value);
 #ifdef PLATFORM_DECK
     else if (strcmp(key, "fullscreen") == 0) DeckVideo_RequestApply();
 #endif
     else if (strcmp(key, "filter") == 0)
     {
+#ifdef PLATFORM_WEB
+        // Setting the UI scale sets the filter back to SHARP (Platform_SetSetting), so BILINEAR
+        // became SHARP: the filter setter already sets the UI scale it needs.
+        Platform_SetSetting(PLATFORM_SETTING_FILTER, (u8)value);
+#else
         Platform_SetSetting(PLATFORM_SETTING_FILTER, (u8)value);
         Platform_SetSetting(PLATFORM_SETTING_UI_SCALE, (u8)(value != 0 ? 1 : 0));
+#endif
     }
     else if (strcmp(key, "speed") == 0) Platform_SetSetting(PLATFORM_SETTING_FAST_FORWARD_SPEED, (u8)(value + 2));
     else if (strcmp(key, "ff_button") == 0) Platform_SetSetting(PLATFORM_SETTING_FAST_FORWARD_TOGGLE, (u8)value);

@@ -32,6 +32,10 @@ typedef struct
     float invVP[16];       // column-major
     const DeckSunResolve *sun; // this frame's sun shadow map (NULL: none)
     float dofTopRows, dofBottomRows, dofTopAlpha, dofBottomAlpha; // VOXEL_DOF_* (voxel_tuning.h:89-92)
+#ifdef PLATFORM_WEB
+    float viewUp[3];       // the world's up in view space: indoors, contact shadows only on the floor
+    float roomDaylight;    // indoors: the clock's daylight (dn->daylight), for the window light on the floor
+#endif
 } DeckPostFrame;
 
 typedef struct

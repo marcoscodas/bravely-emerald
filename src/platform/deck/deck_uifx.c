@@ -7,6 +7,9 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef PLATFORM_WEB
+#include "../web/web_state.h"
+#endif
 
 // ---------- Tuning (by level: low, medium, high) ----------
 // Glass: blur passes (each a horizontal + vertical gaussian at half resolution), blur step in half-res texels, how far the glass
@@ -293,7 +296,7 @@ static bool EnsureTargets(int vw, int vh)
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, vw, vh, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
+    glTexImage2D(GL_TEXTURE_2D, 0, DECK_GL_RGBA8, vw, vh, 0, GL_RGBA, GL_UNSIGNED_BYTE, NULL);
     s.capW = vw;
     s.capH = vh;
     const bool a = DeckGl_CreateTarget(&s.a, vw / 2, vh / 2, DECK_GL_DEPTH_NONE, GL_LINEAR);
@@ -518,3 +521,23 @@ void DeckUiFx_Margins(float x0, float x1)
     glEnd();
     glPopAttrib();
 }
+
+#ifdef PLATFORM_WEB
+// Quick load of the web build (web/web_state.h): deletes this cache's GPU objects when `release`
+// is set, then forgets them so they are made again when next needed.
+void DeckUiFx_WebForgetGpu(bool release)
+{
+    if (release)
+    {
+        DestroyTargets();
+        DeckGl_DeleteProgram(&s.blur);
+        DeckGl_DeleteProgram(&s.glass);
+    }
+    s.cap = 0;
+    s.capW = s.capH = 0;
+    memset(&s.a, 0, sizeof(s.a));
+    memset(&s.b, 0, sizeof(s.b));
+    s.blur.program = s.glass.program = 0;
+    s.tried = s.ok = false;
+}
+#endif

@@ -41,6 +41,9 @@ extern s32 gUiBattleBarMax[MAX_BATTLERS_COUNT][2];
 extern u32 gUiBattleBarTick[MAX_BATTLERS_COUNT][2];
 extern bool8 gUiBattleYesNo;                           // battle_script_commands.c
 extern u8 gUiLevelUpPage;
+#ifdef PLATFORM_WEB
+extern u8 gUiLevelUpBanner;
+#endif
 extern bool8 gUiArenaJudging;                          // battle_arena.c
 extern bool8 gUiHideBattleHudSprites;                  // sprite.c
 extern const u8 *gUiPrinterStart[WINDOWS_MAX];         // text.c
@@ -95,6 +98,9 @@ void UiBattle_Tick(void)
         memset(gUiBattleBarTick, 0, sizeof(gUiBattleBarTick));
         gUiBattleYesNo = FALSE;                    // the evolution scene uses the same box
         gUiLevelUpPage = 0;
+#ifdef PLATFORM_WEB
+        gUiLevelUpBanner = 0;
+#endif
         memset(sBallsT, 0, sizeof(sBallsT));
         memset(sBallsSettled, 0, sizeof(sBallsSettled));
         memset(sBallsLeaving, 0, sizeof(sBallsLeaving));
@@ -106,7 +112,13 @@ void UiBattle_Tick(void)
            && !(gBattleTypeFlags & (BATTLE_TYPE_LINK | BATTLE_TYPE_RECORDED | BATTLE_TYPE_WALLY_TUTORIAL))
            && !gUiArenaJudging && !VitaUI_IsOpen();
     gUiHideBattleHudSprites = sActive;
+#ifdef PLATFORM_WEB
+    // the GBA level-up banner on BG2 goes with the GBA box: the HUD draws its own
+    const uint16_t clear = sActive ? (uint16_t)(DISPCNT_BG0_ON | (gUiLevelUpPage ? DISPCNT_BG1_ON : 0)
+                                                | (gUiLevelUpBanner ? DISPCNT_BG2_ON : 0)) : 0;
+#else
     const uint16_t clear = sActive ? (uint16_t)(DISPCNT_BG0_ON | (gUiLevelUpPage ? DISPCNT_BG1_ON : 0)) : 0;
+#endif
     __atomic_store_n(&sDispClear, clear, __ATOMIC_RELAXED);
 }
 
