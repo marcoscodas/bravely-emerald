@@ -26,6 +26,7 @@ typedef struct
     bool battle;           // a 3D battle: only the backdrop blur and dim (voxel_battledim) and the battle effects (voxel_battlefx)
     bool bfxOn;            // bfx below is this frame's battle effect composite parameters
     DeckBattleFxFrame bfx;
+    float poison;          // 0..1 the field poison step's pulse (voxel overworld), 0 = none
     float cloudAmount;     // 0..1 cloud shadow strength scale: daylight sun by weather (0 night, indoors, rain; low in fog, sand)
     float winRaysAmount;   // 0..~1.2 lit window light rays (DeckWindows_Amount: 0 by day, indoors, in battles)
     bool haveInvVP;       // invVP below is this frame's camera clip -> world (cloud shadows)

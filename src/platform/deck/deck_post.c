@@ -312,6 +312,7 @@ static const char kCompositeBody[] =
     "uniform float uSaturation;\n"
     "uniform float uVignette;\n"
     "uniform float uAspect;\n"
+    "uniform float uPoison; // field poison step pulse, 0..1\n"
     "uniform vec2 uBack;   // battle backdrop: x blur amount, y black overlay opacity\n"
     "uniform vec4 uBF0;    // battle fx: x hit tint, y aberration (uv), z crit flash, w low HP\n"
     "uniform vec4 uBF1;    // rgb hit tint colour, w entry\n"
@@ -652,6 +653,8 @@ static const char kCompositeBody[] =
     "    vec2 d = (vPos - 0.5) * vec2(uAspect, 1.0);\n"
     "    float v = 1.0 - smoothstep(0.35, 0.95, length(d));\n"
     "    c *= mix(1.0, v, uVignette);\n"
+    // The poison step: the purple of the PSN status tag, up and down with the GBA mosaic this picture does not draw.
+    "    c = mix(c, vec3(0.77, 0.38, 0.77), 0.35 * uPoison);\n"
     "    gl_FragColor = vec4(clamp(c, 0.0, 1.0), 1.0);\n"
     "}\n";
 
@@ -663,7 +666,7 @@ static void DeleteTargets(void);
 static bool CreateLut(void);
 static bool sXOk;      // the composite with POST_X built
 static bool sSunOk;    // the composite has the sun shadow resolve (POST_SUN)
-static GLint sCTiltB, sCBack, sCBF0, sCBF1, sCBF2, sCBF3;
+static GLint sCTiltB, sCBack, sCBF0, sCBF1, sCBF2, sCBF3, sCPoison;
 #ifdef PLATFORM_WEB
 static GLint sCVoid = -1;   // the composite's uVoid (rooms: the animated backdrop)
 static GLint sCRoom = -1;   // the composite's uRoom (rooms: warm grade, window light)
@@ -848,6 +851,7 @@ static bool BuildPrograms(void)
     sCVignette = DeckGl_Uniform(&sComposite, "uVignette");
     sCAspect = DeckGl_Uniform(&sComposite, "uAspect");
     sCBack = DeckGl_Uniform(&sComposite, "uBack");
+    sCPoison = DeckGl_Uniform(&sComposite, "uPoison");
     sCBF0 = DeckGl_Uniform(&sComposite, "uBF0");
     sCBF1 = DeckGl_Uniform(&sComposite, "uBF1");
     sCBF2 = DeckGl_Uniform(&sComposite, "uBF2");
@@ -1595,6 +1599,7 @@ void DeckPost_Run(const DeckPostFrame *in)
     DeckGl_Set1f(sCBloomAmt, doBloom ? in->bloom * bloomGain * keep : 0.0f);
 #endif
     DeckGl_Set1f(sCBlurOn, doBlur ? 1.0f : 0.0f);
+    DeckGl_Set1f(sCPoison, in->poison);
     DeckGl_Set2f(sCBack, doBack ? keep : 0.0f, doBack ? kBackDim[backLvl] * keep : ((scene && cfg.dimLvl >= 0) ? kSceneDim[cfg.sceneLvl] * keep : 0.0f));
     if (in->battle && in->bfxOn)
     {

@@ -25,6 +25,7 @@ void InteractWithShieldOrTVDecoration(void);
 bool8 IsLargeBreakableDecoration(u16 metatileId, bool8 checkBase);
 void FldEffPoison_Start(void);
 bool32 FldEffPoison_IsActive(void);
+u8 FldEffPoison_GetMosaic(void); // Deck builds: the pulse's mosaic step, 0 when no pulse runs
 void DoWateringBerryTreeAnim(void);
 u8 CreateRecordMixingLights(void);
 void DestroyRecordMixingLights(void);

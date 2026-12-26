@@ -1240,6 +1240,16 @@ bool32 FldEffPoison_IsActive(void)
     return FuncIsActiveTask(Task_FieldPoisonEffect);
 }
 
+#ifdef PLATFORM_DECK
+// The mosaic step of the running poison pulse (0 to 10), for the HD-2D tint: that picture does not draw the mosaic.
+u8 FldEffPoison_GetMosaic(void)
+{
+    u8 taskId = FindTaskIdByFunc(Task_FieldPoisonEffect);
+
+    return taskId == TASK_NONE ? 0 : gTasks[taskId].data[1];
+}
+#endif
+
 static void Task_WateringBerryTreeAnim(u8 taskId)
 {
     gTasks[taskId].func = Task_WateringBerryTreeAnim_Start;

@@ -65,6 +65,7 @@ static inline void VoxelGl_DrawArrays(GLenum mode, GLint first, GLsizei count)
 #include "fieldmap.h"
 #include "constants/map_types.h"
 #include "field_effect.h"
+#include "fldeff_misc.h"
 #include "constants/field_effects.h"
 #include "port_platform.h"
 #include "platform.h"
@@ -6309,6 +6310,7 @@ static void Pass_DeckPost(const VoxelFrame *const f)
     in.dofTopAlpha = VOXEL_DOF_TOP_ALPHA;
     in.dofBottomAlpha = VOXEL_DOF_BOTTOM_ALPHA;
     in.bfxOn = in.battle && DeckBattleFx_Begin(in.time, in.fade, &in.bfx);
+    in.poison = in.battle ? 0.0f : FldEffPoison_GetMosaic() / 10.0f;
     DeckPost_Run(&in);
     if (in.battle)
     {
