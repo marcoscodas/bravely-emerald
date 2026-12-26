@@ -14,11 +14,15 @@ MSYS_PACKAGES = [                       # docs/WINDOWS_BUILD.md, Rebuild step 1
     "mingw-w64-x86_64-gcc", "mingw-w64-x86_64-libpng", "mingw-w64-x86_64-pkgconf",
 ]
 # MSYS2 is phasing out its MINGW64 environment (https://www.msys2.org/news/, 2026-03-15 and 2026-10-24) and has dropped
-# these two from the mingw64 repository, so `pacman -S` answers "target not found". The package files stay on
-# repo.msys2.org, so they are installed from there, checked against these SHA-256 sums, in this order (Pillow needs
-# libraqm). Python Pillow 13.0.0 is built for Python 3.14: a stopgap until the host tools move to UCRT64.
+# Pillow and some of its libraries from the mingw64 repository, so `pacman -S` answers "target not found". The package files stay on
+# repo.msys2.org, so they are installed from there, checked against these SHA-256 sums, libraries first
+# (Pillow needs libraqm and libavif, libavif needs libyuv). Python Pillow 13.0.0 is built for Python 3.14: a stopgap until the host tools move to UCRT64.
 MSYS_PINNED_BASE = "https://repo.msys2.org/mingw/mingw64"
 MSYS_PINNED_PACKAGES = [                # (package name, file on MSYS_PINNED_BASE, sha256 of the file)
+    ("mingw-w64-x86_64-libyuv", "mingw-w64-x86_64-libyuv-1924.r2921.644251f25-2-any.pkg.tar.zst",
+     "6a1457f9ec1873f80cbc907138a207897bada49efba56062e2b40bda4269dd6d"),
+    ("mingw-w64-x86_64-libavif", "mingw-w64-x86_64-libavif-1.4.2-2-any.pkg.tar.zst",
+     "44b3a5e9a0993d8effe1d7270c3a5109c25d53971c7266274e26271523148887"),
     ("mingw-w64-x86_64-libraqm", "mingw-w64-x86_64-libraqm-0.11.0-1-any.pkg.tar.zst",
      "6d3b67be482b20a6bc1bec30b4fdf54dfee4731cf9ca1ece3c8398e76bc27b2b"),
     ("mingw-w64-x86_64-python-pillow", "mingw-w64-x86_64-python-pillow-13.0.0-1-any.pkg.tar.zst",
@@ -35,6 +39,8 @@ def pinned_install_script():
         parts.append('curl -fsSL --retry 3 --retry-delay 5 -o %s.sig %s.sig' % (f, url))
         parts.append('echo "%s  %s" | sha256sum -c -' % (sha, f))
     parts.append('pacman --noconfirm --needed -U %s' % " ".join(f for _n, f, _s in MSYS_PINNED_PACKAGES))
+    # With --noconfirm, pacman skips a package whose dependency it cannot find and still exits 0.
+    parts.append('pacman -Q %s' % " ".join(n for n, _f, _s in MSYS_PINNED_PACKAGES))
     return " && ( set -e; " + "; ".join(parts) + " )"
 
 

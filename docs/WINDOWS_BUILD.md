@@ -23,18 +23,19 @@ besides the ones Windows has.
        mingw-w64-x86_64-gcc mingw-w64-x86_64-libpng mingw-w64-x86_64-pkgconf
    ```
    Python Pillow is not in that list on purpose: MSYS2 is phasing out its MINGW64 environment and removed
-   `mingw-w64-x86_64-python-pillow` and `mingw-w64-x86_64-libraqm` from the mingw64 repository, so
+   `mingw-w64-x86_64-python-pillow` and its libraries `libraqm`, `libavif` and `libyuv` from the mingw64 repository, so
    `pacman -S` answers "target not found". The old package files are still on repo.msys2.org. The builder
    installs them with the SHA-256 sums pinned in `tools/builder/core/constants.py` (`MSYS_PINNED_PACKAGES`).
    By hand, in the MSYS shell:
    ```sh
    cd "$(mktemp -d)"
    B=https://repo.msys2.org/mingw/mingw64
-   for f in mingw-w64-x86_64-libraqm-0.11.0-1-any.pkg.tar.zst mingw-w64-x86_64-python-pillow-13.0.0-1-any.pkg.tar.zst; do
+   for f in mingw-w64-x86_64-libyuv-1924.r2921.644251f25-2-any.pkg.tar.zst mingw-w64-x86_64-libavif-1.4.2-2-any.pkg.tar.zst \
+            mingw-w64-x86_64-libraqm-0.11.0-1-any.pkg.tar.zst mingw-w64-x86_64-python-pillow-13.0.0-1-any.pkg.tar.zst; do
        curl -fLO $B/$f && curl -fLO $B/$f.sig
    done
-   sha256sum *.zst    # 6d3b67be...27b2b (libraqm) and 43bfd8de...944e9 (Pillow), as in constants.py
-   pacman --noconfirm --needed -U mingw-w64-x86_64-libraqm-*.zst mingw-w64-x86_64-python-pillow-*.zst
+   sha256sum *.zst    # compare with the sums in constants.py
+   pacman --noconfirm --needed -U *.zst
    ```
    This is a stopgap (that Pillow is built for Python 3.14). A move of the host tools to UCRT64 is planned.
 2. Game files (once, needs your own Emerald dump; this repository carries none):
