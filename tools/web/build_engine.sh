@@ -197,6 +197,10 @@ awk '/^[[:space:]]+def_special[[:space:]]/ { printf ".set SPECIAL_%s, %d\n", $2,
 # GNU as treats STR_VAR_1..3 as equal-to-themselves symbols in the stringvar macro; LLVM needs
 # values. Any value above a byte keeps them apart from the numeric ids the macro also takes.
 printf '.set STR_VAR_1, 0x10001\n.set STR_VAR_2, 0x10002\n.set STR_VAR_3, 0x10003\n' > "$GEN/web_asm_prelude.inc"
+# constants/tms_hms.inc runs "enum_start ITEM_TM01" in data files that never include items.h. GNU as takes the
+# undefined symbol; LLVM refuses to count up from it, so give it the two values.
+awk '$1 == "#define" && ($2 == "ITEM_TM01" || $2 == "ITEM_HM01") { printf ".set %s, %s\n", $2, $3 }' \
+    include/constants/items.h >> "$GEN/web_asm_prelude.inc"
 
 # The data file $1 for variant $2, preprocessed as the CMake build does, to stdout.
 preprocess_asm() {
