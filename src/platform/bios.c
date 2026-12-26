@@ -1,4 +1,5 @@
 #include <stdint.h>
+#include <stdio.h>
 #include "global.h"
 // BIOS function implementations are based on the VBA-M source code.
 
@@ -196,7 +197,14 @@ void LZ77UnCompVram(const u32 *src_, void *dest_)
     }
 
 fail:
-    puts("Fatal error while decompressing LZ file.\n");
+    // Enough to find the graphic from a player's log: search the ROM for the first bytes. The caller is printed
+    // relative to this function, so it can be looked up in a build's symbols.
+    printf("Fatal error while decompressing LZ file. src=%p dest=%p size=%d at src+%d, dest+%d; caller=self%+ld; bytes",
+           (const void *)src, dest_, (int)destSize, (int)srcPos, (int)destPos,
+           (long)((intptr_t)__builtin_return_address(0) - (intptr_t)&LZ77UnCompVram));
+    for (int32_t i = 0; i < 16 && i < srcPos; i++) // only bytes already read
+        printf(" %02x", src[i]);
+    printf("\n");
 }
 
 void LZ77UnCompWram(const u32 *src, void *dst)
