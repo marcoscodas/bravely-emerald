@@ -140,6 +140,7 @@ string(REPLACE ";" " " GAME_DEFINES_STR "${GAME_DEFINES}")
 # --- C sources: cpp -> preproc (charmap strings, INCBIN) -> compiled below ---
 file(GLOB_RECURSE GAME_C CONFIGURE_DEPENDS "${ROOT}/src/*.c" "${ROOT}/gflib/*.c")
 list(FILTER GAME_C EXCLUDE REGEX "\\.inc\\.c$")
+list(FILTER GAME_C EXCLUDE REGEX "/src/platform/web/")
 # the Deck versions of these two replace the Vita SDK files
 list(FILTER GAME_C EXCLUDE REGEX "/src/platform/vita/(vita_platform|vita_input)\\.c$")
 
