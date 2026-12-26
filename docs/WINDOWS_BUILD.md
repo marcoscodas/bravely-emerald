@@ -20,7 +20,7 @@ besides the ones Windows has.
    pacman -Syu
    pacman -S --needed make git cmake tar patch diffutils python zip unzip \
        mingw-w64-i686-toolchain mingw-w64-i686-cmake mingw-w64-i686-ninja \
-       mingw-w64-x86_64-gcc mingw-w64-x86_64-libpng mingw-w64-x86_64-pkgconf
+       mingw-w64-x86_64-gcc mingw-w64-x86_64-libpng mingw-w64-x86_64-pkgconf mingw-w64-x86_64-python
    ```
    Python Pillow is not in that list on purpose: MSYS2 is phasing out its MINGW64 environment and removed
    `mingw-w64-x86_64-python-pillow` and its libraries `libraqm`, `libavif` and `libyuv` from the mingw64 repository, so

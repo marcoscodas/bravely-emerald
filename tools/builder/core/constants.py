@@ -12,6 +12,7 @@ MSYS_PACKAGES = [                       # docs/WINDOWS_BUILD.md, Rebuild step 1
     "make", "git", "cmake", "tar", "patch", "diffutils", "python", "zip", "unzip",
     "mingw-w64-i686-toolchain", "mingw-w64-i686-cmake", "mingw-w64-i686-ninja",
     "mingw-w64-x86_64-gcc", "mingw-w64-x86_64-libpng", "mingw-w64-x86_64-pkgconf",
+    "mingw-w64-x86_64-python",          # Pillow goes into this Python; the pinned package does not pull it in
 ]
 # MSYS2 is phasing out its MINGW64 environment (https://www.msys2.org/news/, 2026-03-15 and 2026-10-24) and has dropped
 # Pillow and some of its libraries from the mingw64 repository, so `pacman -S` answers "target not found". The package files stay on
