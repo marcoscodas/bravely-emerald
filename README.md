@@ -2,7 +2,10 @@
 
 Pokémon Emerald, reimagined as a Square Enix HD-2D game.
 
-<p align="center"><a href="https://recompstore.com/dev/marcoscodas"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recompstore.com/assets/press/verified-light.svg"><img alt="Verified developer on RecompStore" src="https://recompstore.com/assets/press/verified-dark.svg" height="48"></picture></a></p>
+<p align="center"><a href="https://recompstore.com/dev/marcoscodas"><picture><source media="(prefers-color-scheme: dark)" srcset="https://recompstore.com/assets/press/verified-light.svg"><img alt="Verified developer on RecompStore" src="https://recompstore.com/assets/press/verified-dark.svg" height="48"></picture></a>
+<a href="https://quiverlauncher.com/apps/pokemon-emerald-bravely-emerald-hd-2d">
+  <img src="https://quiverlauncher.com/badges/available-on-quiver.png" alt="Available on Quiver Launcher" height="56" />
+</a></p>
 
 This is Pokémon Emerald with a lit, depth-blurred 3D diorama look, running natively on the Steam
 Deck and on Windows. It is the same game and the same saves. The decompiled game is compiled to a
