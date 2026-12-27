@@ -112,8 +112,8 @@ list of known problems is in [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
 
 <p align="center"><img src="docs/screens/downloads.svg" alt="Estimated builder downloads over time" width="760"></p>
 
-The download chart is an estimate: GitHub keeps no download history, so each release's total is counted on its
-release date and the line between releases is filled in. To refresh it: `python3 tools/stats/chart.py`.
+The download chart is an estimate: GitHub keeps no download history, so each release's total is spread
+evenly from its release date to the next release, or to today. To refresh it: `python3 tools/stats/chart.py`.
 
 ## Credits and licence
 

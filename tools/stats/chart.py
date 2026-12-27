@@ -3,8 +3,8 @@
 
     python3 tools/stats/chart.py
 
-GitHub keeps no download history. Each release's total is counted on its release date and the line between two
-releases is interpolated. The xkcd font (github.com/ipython/xkcd-font, CC BY-NC 3.0) is taken from star-history's chart.
+GitHub keeps no download history. Each release's total is spread from its release date to the next release (the
+latest one: to today), and the line between those dates is straight. The xkcd font (github.com/ipython/xkcd-font, CC BY-NC 3.0) is taken from star-history's chart.
 """
 import datetime as dt
 import json
@@ -24,10 +24,13 @@ req = urllib.request.Request("https://api.star-history.com/svg?repos=%s&type=Dat
 with urllib.request.urlopen(req) as res:
     font = re.search(r"@font-face\{.*?\}", res.read().decode()).group(0)
 
-days, total = {}, 0
-for r in rels:
+# A release is downloaded until the next one replaces it: its total is reached on the next release's date, or today.
+dates = [dt.date.fromisoformat(r["at"][:10]) for r in rels]
+dates.append(max(dt.datetime.now(dt.timezone.utc).date(), dates[-1]))
+days, total = {dates[0]: 0}, 0
+for r, until in zip(rels, dates[1:]):
     total += r["n"] or 0
-    days[dt.date.fromisoformat(r["at"][:10])] = total
+    days[until] = total
 start, end = min(days), max(days)
 span = max((end - start).days, 1)
 top = (total // 2000 + 1) * 2000
