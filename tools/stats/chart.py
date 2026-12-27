@@ -1,81 +1,82 @@
 #!/usr/bin/env python3
-"""Writes docs/screens/stats.svg: stars over time and builder downloads per release. Needs the gh CLI.
+"""Writes docs/screens/downloads.svg: an estimate of builder downloads over time, drawn like star-history. Needs gh.
 
     python3 tools/stats/chart.py
+
+GitHub keeps no download history. Each release's total is counted on its release date and the line between two
+releases is interpolated. The xkcd font (github.com/ipython/xkcd-font, CC BY-NC 3.0) is taken from star-history's chart.
 """
 import datetime as dt
 import json
 import os
+import random
+import re
 import subprocess
+import urllib.request
 
 REPO = "marcoscodas/bravely-emerald"
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "docs", "screens", "stats.svg")
+OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "docs", "screens", "downloads.svg")
 
+raw = subprocess.check_output(["gh", "api", "--paginate", "repos/%s/releases?per_page=100" % REPO, "--jq",
+                               ".[] | {at: .published_at, n: ([.assets[].download_count] | add)}"], text=True)
+rels = sorted((json.loads(r) for r in raw.splitlines()), key=lambda r: r["at"])
+req = urllib.request.Request("https://api.star-history.com/svg?repos=%s&type=Date" % REPO, headers={"User-Agent": "readme-chart"})
+with urllib.request.urlopen(req) as res:
+    font = re.search(r"@font-face\{.*?\}", res.read().decode()).group(0)
 
-def gh(path, jq, *extra):
-    out = subprocess.check_output(["gh", "api", "--paginate", path, "--jq", jq, *extra], text=True)
-    return out.split("\n")[:-1]
-
-
-def day(text):
-    return dt.date.fromisoformat(text[:10])
-
-
-stars = sorted(day(s) for s in gh("repos/%s/stargazers?per_page=100" % REPO, ".[].starred_at",
-                                  "-H", "Accept: application/vnd.github.star+json"))
-rels = [json.loads(r) for r in gh("repos/%s/releases?per_page=100" % REPO,
-                                  ".[] | {tag: .tag_name, at: .published_at, n: ([.assets[].download_count] | add)}")]
-rels.sort(key=lambda r: r["at"])
-start, end = min(day(rels[0]["at"]), stars[0]), max(dt.datetime.now(dt.timezone.utc).date(), stars[-1])
+days, total = {}, 0
+for r in rels:
+    total += r["n"] or 0
+    days[dt.date.fromisoformat(r["at"][:10])] = total
+start, end = min(days), max(days)
 span = max((end - start).days, 1)
-total = sum(r["n"] or 0 for r in rels)
-
-W, L, R = 760, 56, 20
-out = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 %d 520" width="%d" font-family="sans-serif" font-size="12">' % (W, W),
-       '<rect width="%d" height="520" rx="8" fill="#ffffff"/>' % W]
-
-
-def text(x, y, s, anchor="middle", size=12, color="#444444"):
-    out.append('<text x="%.1f" y="%.1f" text-anchor="%s" font-size="%d" fill="%s">%s</text>' % (x, y, anchor, size, color, s))
-
-
-def grid(top, bottom, peak):
-    for i in range(5):
-        y = bottom - (bottom - top) * i / 4
-        out.append('<line x1="%d" y1="%.1f" x2="%d" y2="%.1f" stroke="#e4e4e4"/>' % (L, y, W - R, y))
-        text(L - 6, y + 4, "%d" % round(peak * i / 4), "end")
+top = (total // 2000 + 1) * 2000
+W, H, L, R, T, B = 800, 533, 90, 30, 60, 480
+rnd = random.Random(1)  # the same wobble on every run
 
 
 def x_of(d):
     return L + (W - L - R) * (d - start).days / span
 
 
-text(L, 28, "Stars over time (%d)" % len(stars), "start", 16, "#111111")
-grid(44, 220, len(stars))
-points, n = ["%.1f,220" % x_of(start)], 0
-for d in stars:
-    n += 1
-    points.append("%.1f,%.1f" % (x_of(d), 220 - 176 * n / len(stars)))
-points.append("%.1f,44" % x_of(end))
-out.append('<polyline points="%s" fill="none" stroke="#2e9e5b" stroke-width="2.5"/>' % " ".join(points))
+def y_of(n):
+    return B - (B - T) * n / top
+
+
+def sketch(points, color):
+    """A polyline cut into short pieces, each nudged, so it looks drawn by hand."""
+    pts = [points[0]]
+    for (ax, ay), (bx, by) in zip(points, points[1:]):
+        steps = max(int(((bx - ax) ** 2 + (by - ay) ** 2) ** 0.5 // 14), 1)
+        for i in range(1, steps + 1):
+            f = i / steps
+            pts.append((ax + (bx - ax) * f + rnd.uniform(-0.9, 0.9), ay + (by - ay) * f + rnd.uniform(-0.9, 0.9)))
+    d = "M" + " L".join("%.1f %.1f" % p for p in pts)
+    return '<path d="%s" fill="none" stroke="%s" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>' % (d, color)
+
+
+def text(x, y, s, anchor="middle", size=16):
+    return '<text x="%.1f" y="%.1f" text-anchor="%s" font-size="%d">%s</text>' % (x, y, anchor, size, s)
+
+
+out = ['<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 %d %d" style="font-family:xkcd,cursive">'
+       % (W, H, W, H), "<style>%s</style>" % font, '<rect width="100%" height="100%" fill="#fff"/>',
+       text(W / 2, 34, "Download History (estimate)", size=20)]
+out.append(sketch([(L, T), (L, B), (W - R, B)], "#000"))
+for n in range(0, top + 1, top // 4):
+    if n:
+        out.append(text(L - 10, y_of(n) + 5, "{:,}".format(n), "end"))
 for i in range(5):
     d = start + dt.timedelta(days=round(span * i / 4))
-    text(x_of(d), 238, d.strftime("%b %d"), "start" if i == 0 else "end" if i == 4 else "middle")
-
-text(L, 282, "Builder downloads per release (%d in total)" % total, "start", 16, "#111111")
-peak = max(r["n"] or 0 for r in rels) or 1
-grid(306, 470, peak)
-slot = (W - L - R) / len(rels)
-for i, r in enumerate(rels):
-    h = 164 * (r["n"] or 0) / peak
-    x = L + slot * i
-    out.append('<rect x="%.1f" y="%.1f" width="%.1f" height="%.1f" fill="#2e9e5b"/>' % (x + slot * 0.18, 470 - h, slot * 0.64, h))
-    text(x + slot / 2, 465 - h, "%d" % (r["n"] or 0), size=11)
-    text(x + slot / 2, 486, r["tag"], size=11)
-    text(x + slot / 2, 500, day(r["at"]).strftime("%b %d"), size=10, color="#777777")
-text(W - R, 514, "As of %s" % end.isoformat(), "end", 10, "#777777")
+    out.append(text(x_of(d), B + 22, d.strftime("%b %d"), "start" if i == 0 else "end" if i == 4 else "middle"))
+out.append(text((L + W - R) / 2, H - 8, "Date"))
+out.append('<text transform="translate(22 %d) rotate(-90)" text-anchor="middle" font-size="16">Builder downloads</text>' % ((T + B) / 2))
+points = [(x_of(d), y_of(n)) for d, n in sorted(days.items())]
+out.append(sketch(points, "#2e9e5b"))
+out += ['<circle cx="%.1f" cy="%.1f" r="4" fill="#2e9e5b"/>' % p for p in points]
+out.append(text(points[-1][0] - 6, points[-1][1] - 12, "{:,}".format(total), "end"))
 out.append("</svg>")
 
 with open(OUT, "w", encoding="utf-8", newline="\n") as f:
     f.write("\n".join(out) + "\n")
-print("%d stars, %d downloads, %d releases" % (len(stars), total, len(rels)))
+print("%d downloads, %d releases" % (total, len(rels)))

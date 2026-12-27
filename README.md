@@ -108,10 +108,12 @@ list of known problems is in [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
 
 ## Stars and downloads
 
-<p align="center"><img src="docs/screens/stats.svg" alt="Stars over time and builder downloads per release" width="760"></p>
+<p align="center"><a href="https://www.star-history.com/#marcoscodas/bravely-emerald&Date"><img src="https://api.star-history.com/svg?repos=marcoscodas/bravely-emerald&type=Date" alt="Star history" width="760"></a></p>
 
-GitHub keeps no download history, so downloads are shown as the total for each release. To refresh the chart:
-`python3 tools/stats/chart.py`.
+<p align="center"><img src="docs/screens/downloads.svg" alt="Estimated builder downloads over time" width="760"></p>
+
+The download chart is an estimate: GitHub keeps no download history, so each release's total is counted on its
+release date and the line between releases is filled in. To refresh it: `python3 tools/stats/chart.py`.
 
 ## Credits and licence
 
