@@ -106,6 +106,13 @@ It works on the Steam Deck and on Windows. The Linux builder has not been tried 
 yet, and some things have not been checked on every machine. Reports and issues are welcome. The
 list of known problems is in [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
 
+## Stars and downloads
+
+<p align="center"><img src="docs/screens/stats.svg" alt="Stars over time and builder downloads per release" width="760"></p>
+
+GitHub keeps no download history, so downloads are shown as the total for each release. To refresh the chart:
+`python3 tools/stats/chart.py`.
+
 ## Credits and licence
 
 Built on [pret/pokeemerald](https://github.com/pret/pokeemerald),
