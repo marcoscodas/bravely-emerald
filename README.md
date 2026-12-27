@@ -110,9 +110,9 @@ list of known problems is in [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
 
 <p align="center"><a href="https://www.star-history.com/#marcoscodas/bravely-emerald&Date"><img src="https://api.star-history.com/svg?repos=marcoscodas/bravely-emerald&type=Date" alt="Star history" width="760"></a></p>
 
-<p align="center"><img src="docs/screens/downloads.svg" alt="Estimated builder downloads over time" width="760"></p>
+<p align="center"><img src="docs/screens/downloads.svg" alt="Approximate total history" width="760"></p>
 
-The download chart is an estimate: GitHub keeps no download history, so each release's total is spread
+The second chart is an estimate of builder downloads: GitHub keeps no download history, so each release's total is spread
 evenly from its release date to the next release, or to today. To refresh it: `python3 tools/stats/chart.py`.
 
 ## Credits and licence
