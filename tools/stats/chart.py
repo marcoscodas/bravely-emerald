@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Writes docs/screens/downloads.svg: an estimate of builder downloads over time, drawn like star-history. Needs gh.
+"""Writes docs/screens/downloads.svg: total downloads (estimated) and stars over time, drawn like star-history. Needs gh.
 
     python3 tools/stats/chart.py
 
@@ -21,6 +21,9 @@ raw = subprocess.check_output(["gh", "api", "--paginate", "repos/%s/releases?per
                                ".[] | {at: .published_at, n: ([.assets[].download_count] | add)}"], text=True)
 rels = sorted((json.loads(r) for r in raw.splitlines()), key=lambda r: r["at"])
 req = urllib.request.Request("https://api.star-history.com/svg?repos=%s&type=Date" % REPO, headers={"User-Agent": "readme-chart"})
+stars = sorted(dt.date.fromisoformat(s[:10]) for s in subprocess.check_output(
+    ["gh", "api", "--paginate", "repos/%s/stargazers?per_page=100" % REPO, "--jq", ".[].starred_at",
+     "-H", "Accept: application/vnd.github.star+json"], text=True).split())
 with urllib.request.urlopen(req) as res:
     font = re.search(r"@font-face\{.*?\}", res.read().decode()).group(0)
 
@@ -32,9 +35,11 @@ for r, until in zip(rels, dates[1:]):
     total += r["n"] or 0
     days[until] = total
 start, end = min(days), max(days)
+start, end = min(start, stars[0]), max(end, stars[-1])
 span = max((end - start).days, 1)
+star_top = (len(stars) // 100 + 1) * 100
 top = (total // 2000 + 1) * 2000
-W, H, L, R, T, B = 800, 533, 90, 30, 60, 480
+W, H, L, R, T, B = 800, 440, 90, 80, 56, 388
 rnd = random.Random(1)  # the same wobble on every run
 
 
@@ -64,8 +69,8 @@ def text(x, y, s, anchor="middle", size=16):
 
 out = ['<svg xmlns="http://www.w3.org/2000/svg" width="%d" height="%d" viewBox="0 0 %d %d" style="font-family:xkcd,cursive">'
        % (W, H, W, H), "<style>%s</style>" % font, '<rect width="100%" height="100%" fill="#fff"/>',
-       text(W / 2, 34, "Total History (dates approx.)", size=20)]
-out.append(sketch([(L, T), (L, B), (W - R, B)], "#000"))
+       text(W / 2, 34, "Total Downloads and Stars (dates approx.)", size=20)]
+out.append(sketch([(L, T), (L, B), (W - R, B), (W - R, T)], "#000"))
 for n in range(0, top + 1, top // 4):
     if n:
         out.append(text(L - 10, y_of(n) + 5, "{:,}".format(n), "end"))
@@ -73,7 +78,14 @@ for i in range(5):
     d = start + dt.timedelta(days=round(span * i / 4))
     out.append(text(x_of(d), B + 22, d.strftime("%b %d"), "start" if i == 0 else "end" if i == 4 else "middle"))
 out.append(text((L + W - R) / 2, H - 8, "Date"))
-out.append('<text transform="translate(22 %d) rotate(-90)" text-anchor="middle" font-size="16">Total</text>' % ((T + B) / 2))
+out.append('<text transform="translate(22 %d) rotate(-90)" text-anchor="middle" font-size="16">Total downloads</text>' % ((T + B) / 2))
+out += [text(W - R + 10, B - (B - T) * i / 4 + 5, "{:,}".format(star_top * i // 4), "start") for i in range(1, 5)]
+out.append('<text transform="translate(%d %d) rotate(90)" text-anchor="middle" font-size="16">Stars</text>' % (W - 16, (T + B) / 2))
+out.append(sketch([(x_of(start), B)] + [(x_of(d), B - (B - T) * (i + 1) / star_top) for i, d in enumerate(stars)
+                                        if i + 1 == len(stars) or stars[i + 1] != d], "#dd4528"))
+for i, (name, color) in enumerate((("Total downloads", "#2e9e5b"), ("Stars", "#dd4528"))):
+    out.append('<rect x="%d" y="%d" width="12" height="12" rx="2" fill="%s"/>' % (L + 16, T + 6 + 22 * i, color))
+    out.append(text(L + 36, T + 17 + 22 * i, name, "start"))
 # Estimated points every second day between the known ones: uneven daily steps that still add up to each total.
 daily, known = {}, sorted(days.items())
 for (d0, n0), (d1, n1) in zip(known, known[1:]):
@@ -86,7 +98,7 @@ daily[known[-1][0]] = known[-1][1]
 points = [(x_of(d), y_of(n)) for i, (d, n) in enumerate(sorted(daily.items())) if i % 2 == 0 or d == known[-1][0]]
 out.append(sketch(points, "#2e9e5b"))
 out += ['<circle cx="%.1f" cy="%.1f" r="4" fill="#2e9e5b"/>' % p for p in points]
-out.append(text(points[-1][0] - 6, points[-1][1] - 12, "{:,}".format(total), "end"))
+out.append(text(points[-1][0] - 6, points[-1][1] - 12, "{:,} downloads, {:,} stars".format(total, len(stars)), "end"))
 out.append("</svg>")
 
 with open(OUT, "w", encoding="utf-8", newline="\n") as f:
