@@ -52,12 +52,43 @@ of disk space. More in [docs/BUILDER.md](docs/BUILDER.md). To build by hand, see
 [docs/BUILD_DECK.md](docs/BUILD_DECK.md) for the Steam Deck and
 [docs/WINDOWS_BUILD.md](docs/WINDOWS_BUILD.md) for Windows.
 
+### macOS
+
+There is no builder for the Mac. A script builds the Windows game on your Mac and wraps it in
+`Bravely Emerald.app`, which runs through Wine (Whisky, CrossOver or Wine 9 or newer):
+
+```sh
+tools/macos/build.sh /path/to/your/pokemon_emerald.gba
+```
+
+It was written and tried by a contributor on Apple Silicon; Intel Macs are untried. English only.
+Details: [docs/MACOS_BUILD.md](docs/MACOS_BUILD.md).
+
+### Web (experimental)
+
+The game can also be built to run in a desktop browser, in 2D or HD-2D, in English or Spanish. It is
+not hosted anywhere: you build it yourself and run it on your own computer. You need the game files
+(`tools/fetch_assets.sh`), Emscripten (tested with 7.0.5), clang, Python 3 and Node:
+
+```sh
+source ~/emsdk/emsdk_env.sh
+WEB_3D=1 tools/web/build_engine.sh /path/to/your/emerald.gba    # leave out WEB_3D=1 for 2D
+cd web && node tests/serve.mjs 8765                              # open http://127.0.0.1:8765/
+```
+
+For Spanish, add `WEB_LANG=es` and pass your Spanish dump. The built engine still contains game
+text, so do not publish it. It has been booted to the intro and title screens; gameplay is untested.
+Details: [docs/WEB_BUILD.md](docs/WEB_BUILD.md).
+
 ## What you get
 
-- Lighting: a real sun shadow map, soft shadows under characters, ambient occlusion, drifting cloud shadows,
-  lit windows at night with light rays, and sun and moon rays that follow the time of day.
+- Lighting: a real sun shadow map, soft shadows under characters, drifting cloud shadows, lit windows at
+  night with light rays, and sun and moon rays that follow the time of day.
+- Ambient occlusion: contact shadows baked in where objects meet the ground and walls, plus a real-time
+  screen-space pass on top.
 - Depth blur that follows the scene, plus bloom, colour grading and a vignette.
-- Relief on the ground, walls and sprites, so flat pixel art picks up a sense of depth.
+- Bump mapping: relief worked out from the texture art, on the ground, walls and sprites, so the light
+  picks out grass clumps, sand ripples and path grain.
 - Wind in the trees and grass, tall grass that bends as you walk, flowers, and water glints.
 - Weather and particles: rain with streaks, mist, splashes and wet ground, pollen, fireflies, leaves.
 - Ambient sound that fits the place: wind, rain, waves, crickets, birds, cave drips, thunder.
