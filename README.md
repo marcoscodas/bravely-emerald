@@ -108,7 +108,7 @@ list of known problems is in [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
 
 ## Contributors
 
-- [marcoscodas](https://github.com/marcoscodas): maintainer, Steam Deck and Windows ports
+- [marcoscodas](https://github.com/marcoscodas): creator and maintainer: HD-2D shaders and visual effects, Steam Deck and Windows ports
 - [ossavemu](https://github.com/ossavemu): web build
 - [miguelolaya023-lab](https://github.com/miguelolaya023-lab): Spanish build and Linux fixes
 - [CheersLoveDani](https://github.com/CheersLoveDani): macOS build
