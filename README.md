@@ -106,6 +106,14 @@ It works on the Steam Deck and on Windows. The Linux builder has not been tried 
 yet, and some things have not been checked on every machine. Reports and issues are welcome. The
 list of known problems is in [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md).
 
+## Contributors
+
+- [marcoscodas](https://github.com/marcoscodas): maintainer, Steam Deck and Windows ports
+- [ossavemu](https://github.com/ossavemu): web build
+- [miguelolaya023-lab](https://github.com/miguelolaya023-lab): Spanish build and Linux fixes
+- [CheersLoveDani](https://github.com/CheersLoveDani): macOS build
+- [HctrRB](https://github.com/HctrRB): the PS Vita port this is built on
+
 ## Stars and downloads
 
 <p align="center"><img src="docs/screens/downloads.svg" alt="Total downloads and stars over time" width="700"></p>
