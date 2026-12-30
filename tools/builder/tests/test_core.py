@@ -362,7 +362,7 @@ class PlanTests(unittest.TestCase):
             steps = [s for s in b.plan_build({"targets": ["windows"], "jobs": 3, "rom": rom})[2] if s.stage != "prereq"]
             self.assertEqual([s.stage for s in steps], ["files", "tools", "assets", "files", "tools", "package", "package"])
             self.assertIn("FETCH_NO_CONVERT=1", steps[0].argv[2])
-            self.assertEqual(steps[0].env["MSYSTEM"], "MINGW64")
+            self.assertEqual(steps[0].env["MSYSTEM"], "UCRT64")
             self.assertIn(rom, steps[0].argv)               # the ROM path is its own argument ...
             self.assertNotIn(rom, steps[0].argv[2])         # ... never spliced into the shell text
             tol = steps[0].tolerate

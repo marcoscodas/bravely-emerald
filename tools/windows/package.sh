@@ -7,7 +7,7 @@ cd "$ROOT"
 . "$ROOT/tools/windows/lib_cache.sh"
 bravely_trap package.sh
 STUBS="${BRAVELY_STUBS:+$BRAVELY_STUBS:}"          # tests only: stand-in tools first
-export PATH="${STUBS}/mingw64/bin:/usr/bin"
+export PATH="${STUBS}/ucrt64/bin:/usr/bin"
 MG32="${BRAVELY_STUBS:-/mingw32/bin}"
 LANG_CODE="en"
 while [ $# -gt 0 ]; do

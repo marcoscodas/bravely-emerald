@@ -20,27 +20,14 @@ besides the ones Windows has.
    pacman -Syu
    pacman -S --needed make git cmake tar patch diffutils python zip unzip \
        mingw-w64-i686-toolchain mingw-w64-i686-cmake mingw-w64-i686-ninja \
-       mingw-w64-x86_64-gcc mingw-w64-x86_64-libpng mingw-w64-x86_64-pkgconf mingw-w64-x86_64-python
+       mingw-w64-ucrt-x86_64-gcc mingw-w64-ucrt-x86_64-libpng mingw-w64-ucrt-x86_64-pkgconf \
+       mingw-w64-ucrt-x86_64-python mingw-w64-ucrt-x86_64-python-pillow
    ```
-   Python Pillow is not in that list on purpose: MSYS2 is phasing out its MINGW64 environment and removed
-   `mingw-w64-x86_64-python-pillow` and its libraries `libraqm`, `libavif` and `libyuv` from the mingw64 repository, so
-   `pacman -S` answers "target not found". The old package files are still on repo.msys2.org. The builder
-   installs them with the SHA-256 sums pinned in `tools/builder/core/constants.py` (`MSYS_PINNED_PACKAGES`).
-   By hand, in the MSYS shell:
-   ```sh
-   cd "$(mktemp -d)"
-   B=https://repo.msys2.org/mingw/mingw64
-   for f in mingw-w64-x86_64-libyuv-1924.r2921.644251f25-2-any.pkg.tar.zst mingw-w64-x86_64-libavif-1.4.2-2-any.pkg.tar.zst \
-            mingw-w64-x86_64-libraqm-0.11.0-1-any.pkg.tar.zst mingw-w64-x86_64-python-pillow-13.0.0-1-any.pkg.tar.zst; do
-       curl -fLO $B/$f && curl -fLO $B/$f.sig
-   done
-   sha256sum *.zst    # compare with the sums in constants.py
-   pacman --noconfirm --needed -U *.zst
-   ```
-   This is a stopgap (that Pillow is built for Python 3.14). A move of the host tools to UCRT64 is planned.
+   The host tools and Python come from UCRT64: MSYS2 is phasing out MINGW64 and removed Pillow and its
+   libraries from that repository. The game itself still uses the 32-bit MINGW32 compiler.
 2. Game files (once, needs your own Emerald dump; this repository carries none):
    ```sh
-   # MINGW64 shell
+   # UCRT64 shell
    FETCH_NO_CONVERT=1 ./tools/fetch_assets.sh /path/to/emerald.gba     # stops at "Generating the port's files": run step 3 first
    make -f make_tools.mk -j8 CC="gcc -static" CXX="g++ -static"
    make -f vita/assets.mk -j8

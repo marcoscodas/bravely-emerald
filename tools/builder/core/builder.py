@@ -11,7 +11,7 @@ import threading
 import time
 import urllib.request
 
-from .constants import (DOWNLOAD_MB, SDL2_VERSION, SDL2_IMAGE_VERSION, MSYS_PACKAGES, MSYS_PINNED_PACKAGES, pacman_install_script, MSYS_INSTALLER_URL, MSYS_INSTALLER_FILE, MSYS_INSTALLER_SHA256, MIN_FREE_GB, HARD_MIN_FREE_GB,
+from .constants import (DOWNLOAD_MB, SDL2_VERSION, SDL2_IMAGE_VERSION, MSYS_PACKAGES, pacman_install_script, MSYS_INSTALLER_URL, MSYS_INSTALLER_FILE, MSYS_INSTALLER_SHA256, MIN_FREE_GB, HARD_MIN_FREE_GB,
                         CONTAINER_RE)
 from .errors import container_hint, explain
 from .host import detect_host
@@ -258,7 +258,7 @@ class Builder:
                   'n=$(pacman -Sg "$p" 2>/dev/null | wc -l); '
                   '[ "$n" -gt 0 ] && [ "$(pacman -Qg "$p" 2>/dev/null | wc -l)" -eq "$n" ] && continue; '
                   'echo "MISSING $p"; done')
-        argv, env = self.msys_cmd(script, MSYS_PACKAGES + [n for n, _f, _s in MSYS_PINNED_PACKAGES])
+        argv, env = self.msys_cmd(script, MSYS_PACKAGES)
         try:
             p = subprocess.run(argv, env=dict(os.environ, **env), capture_output=True, text=True, timeout=180,
                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
@@ -423,17 +423,17 @@ class Builder:
         ]
         if need_assets and rom:
             fetch = 'cd "$(cygpath -u "$1")" && FETCH_NO_CONVERT=1 bash ./tools/fetch_assets.sh "$(cygpath -u "$2")"'
-            a, e = self.msys_cmd(fetch, [self.repo, rom], "MINGW64")
+            a, e = self.msys_cmd(fetch, [self.repo, rom], "UCRT64")
             steps.append(Step("Game files, pass 1 (checks the ROM, downloads the files; stops at the port's files, as documented)", "files", a, e,
                               tolerate=lambda lines: any("Generating the port's files" in l for l in lines) and any("=== Copying" in l for l in lines)))
             if rows["tools"]["state"] == "present":
                 steps.append(noted("host tools (preproc, gbagfx) are built"))
             else:
-                a, e = self.msys_cmd('cd "$(cygpath -u "$1")" && make -f make_tools.mk -j"$2" CC="gcc -static" CXX="g++ -static"', [self.repo, jobs], "MINGW64")
+                a, e = self.msys_cmd('cd "$(cygpath -u "$1")" && make -f make_tools.mk -j"$2" CC="gcc -static" CXX="g++ -static"', [self.repo, jobs], "UCRT64")
                 steps.append(Step("Host tools (static)", "tools", a, e))
-            a, e = self.msys_cmd('cd "$(cygpath -u "$1")" && make -f vita/assets.mk -j"$2"', [self.repo, jobs], "MINGW64")
+            a, e = self.msys_cmd('cd "$(cygpath -u "$1")" && make -f vita/assets.mk -j"$2"', [self.repo, jobs], "UCRT64")
             steps.append(Step("Converting the game's graphics and data", "assets", a, e))
-            a, e = self.msys_cmd('cd "$(cygpath -u "$1")" && bash ./tools/fetch_assets.sh "$(cygpath -u "$2")"', [self.repo, rom], "MINGW64")
+            a, e = self.msys_cmd('cd "$(cygpath -u "$1")" && bash ./tools/fetch_assets.sh "$(cygpath -u "$2")"', [self.repo, rom], "UCRT64")
             steps.append(Step("Game files, pass 2 (UI atlas)", "files", a, e))
         # build.sh takes its job count from nproc; GNU nproc honours OMP_NUM_THREADS
         if lang == "es":

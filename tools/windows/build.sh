@@ -36,10 +36,10 @@ have() { echo "already done: $*"; }
 
 [ "$CLEAN" -eq 1 ] && rm -rf "$BUILD_DIR"
 
-# i686 compiler first, then the 64-bit one (host tools, Python with Pillow), then MSYS
+# i686 compiler first, then the 64-bit one, UCRT64 (host tools, Python with Pillow), then MSYS
 # BRAVELY_STUBS (tests only): a folder of stand-in tools that comes first, so the script can be run without MSYS2
 STUBS="${BRAVELY_STUBS:+$BRAVELY_STUBS:}"
-export PATH="${STUBS}/mingw32/bin:/mingw64/bin:/usr/bin"
+export PATH="${STUBS}/mingw32/bin:/ucrt64/bin:/usr/bin"
 command -v i686-w64-mingw32-gcc >/dev/null || die "mingw-w64-i686-toolchain missing: pacman -S mingw-w64-i686-toolchain"
 command -v cmake >/dev/null || die "pacman -S cmake (MSYS package)"
 [ "$(i686-w64-mingw32-gcc -dumpmachine)" = "i686-w64-mingw32" ] || die "wrong compiler"
@@ -51,13 +51,13 @@ have "game files (.assets_ok)"
 
 if [ ! -x tools/preproc/preproc.exe ] || [ ! -x tools/gbagfx/gbagfx.exe ]; then
     step "Building the host tools"
-    PATH="${STUBS}/mingw64/bin:/usr/bin" make -f make_tools.mk -j"$JOBS" CC="gcc -static" CXX="g++ -static"
+    PATH="${STUBS}/ucrt64/bin:/usr/bin" make -f make_tools.mk -j"$JOBS" CC="gcc -static" CXX="g++ -static"
 else
     have "host tools (preproc, gbagfx) are built"
 fi
 
 step "Converting the game files (make only redoes what changed)"
-PATH="${STUBS}/mingw64/bin:/usr/bin" make -f vita/assets.mk -j"$JOBS"
+PATH="${STUBS}/ucrt64/bin:/usr/bin" make -f vita/assets.mk -j"$JOBS"
 
 if [ ! -f assets/ui/intro_margins.bin ]; then
     step "Intro margins"
