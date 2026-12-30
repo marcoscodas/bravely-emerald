@@ -13,7 +13,7 @@ sh("pacman -Q | grep mingw-w64 || echo 'fresh: no mingw packages'")
 sh("pacman --noconfirm -Syu", check=False)
 sh("pacman --noconfirm -Syu")
 sh(pacman_install_script(), MSYS_PACKAGES)
-b = Builder()
+b = Builder(os.getcwd())
 b.msys_root = r"C:\msys64"
 missing = b._missing_packages()
 print("missing:", missing, flush=True)
